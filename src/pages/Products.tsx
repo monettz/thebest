@@ -27,7 +27,7 @@ import {
   updateProductImage,
   type ProductRow,
 } from '@/mock/api';
-import { allImeis, createOrAddStock } from '@/mock/inventory';
+import { adjustStock, allImeis, createOrAddStock } from '@/mock/inventory';
 import { Badge, Button, Card, Field, PageHeader, Spinner, StockBadge, Tabs, cx } from '@/components/ui';
 import { BoxIcon, PencilIcon, PhoneIcon, RestoreIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 import { tr } from '@/i18n';
@@ -815,6 +815,7 @@ export default function Products() {
       {isOwner && editingProduct && (
         <EditProductModal
           product={editingProduct}
+          storeView={storeView}
           onClose={() => setEditingProduct(null)}
           onSaved={() => {
             invalidateCatalog();
@@ -1006,14 +1007,25 @@ function ProductDetailsModal({
 
 function EditProductModal({
   product: p,
+  storeView,
   onClose,
   onSaved,
 }: {
   product: ProductRow;
+  /** The place whose quantity can be changed here (the other place is never touched). */
+  storeView: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { user } = useAuth();
+  const place = storeView ? 'STORE' : 'SHOP';
+  const currentQty = storeView ? p.storeQty : p.shopQty;
+  const [qtyDraft, setQtyDraft] = useState(String(currentQty));
+  const [qtyReason, setQtyReason] = useState('');
+  const newQty = qtyDraft.trim() === '' ? currentQty : Number(qtyDraft);
+  const qtyValid = Number.isInteger(newQty) && newQty >= 0;
+  const qtyDelta = qtyValid ? newQty - currentQty : 0;
+  const qtyError = !qtyValid ? tr('Idadi mpya si sahihi') : qtyDelta !== 0 && qtyReason.trim().length < 3 ? tr('Andika sababu ya kubadilisha idadi') : '';
   const {
     register,
     handleSubmit,
@@ -1038,7 +1050,11 @@ function EditProductModal({
   const type = watch('type');
 
   const save = useMutation({
-    mutationFn: (v: ProductUpdateInput) => updateProduct(user!, p.id, v),
+    mutationFn: async (v: ProductUpdateInput) => {
+      if (qtyError) throw new Error(qtyError);
+      await updateProduct(user!, p.id, v);
+      if (qtyDelta !== 0) await adjustStock(user!, { productId: p.id, location: place, newQty, reason: qtyReason });
+    },
     onSuccess: onSaved,
   });
 
@@ -1101,6 +1117,39 @@ function EditProductModal({
               <Field label={p.shopQty > 0 ? 'Bei ya kuuza' : 'Bei ya kuuza (hiari)'} error={errors.sellPrice?.message}>
                 <input className="input h-11" inputMode="numeric" placeholder={tr('TSh')} {...register('sellPrice')} />
               </Field>
+            </div>
+
+            {/* Quantity at this place: set a new number (more or less); the change is recorded with its reason. */}
+            <div className="rounded-[12px] border border-line bg-app p-3">
+              <span className="label">{storeView ? tr('Idadi Store') : tr('Idadi Dukani')}</span>
+              {p.type === 'phone' ? (
+                <p className="text-[12.5px] leading-snug text-muted">
+                  {tr('Sasa: {n}. Simu zina IMEI: ongeza kwa "Ingiza stock" na punguza kwa "Kuhesabu stock".', { n: currentQty })}
+                </p>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <button type="button" aria-label={tr('Punguza')} onClick={() => setQtyDraft(String(Math.max(0, (qtyValid ? newQty : currentQty) - 1)))}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface text-[20px] font-bold text-ink hover:bg-app">−</button>
+                    <input className="input h-11 text-center text-[16px] font-bold tabular-nums" inputMode="numeric" aria-label={storeView ? tr('Idadi Store') : tr('Idadi Dukani')}
+                      value={qtyDraft} onChange={(e) => setQtyDraft(e.target.value.replace(/\D/g, ''))} />
+                    <button type="button" aria-label={tr('Ongeza')} onClick={() => setQtyDraft(String((qtyValid ? newQty : currentQty) + 1))}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-line bg-surface text-[20px] font-bold text-ink hover:bg-app">+</button>
+                  </div>
+                  <p className="mt-1.5 text-[12px] text-muted">
+                    {tr('Sasa: {n}', { n: currentQty })}
+                    {qtyDelta !== 0 && (
+                      <b className={cx('ml-2 tabular-nums', qtyDelta > 0 ? 'text-ok-fg' : 'text-bad-fg')}>
+                        {qtyDelta > 0 ? `+${qtyDelta}` : qtyDelta}
+                      </b>
+                    )}
+                  </p>
+                  {qtyDelta !== 0 && (
+                    <input className="input mt-2 h-11" value={qtyReason} onChange={(e) => setQtyReason(e.target.value)}
+                      placeholder={tr('Sababu (lazima), mfano: zimeharibika, hesabu imekosewa')} aria-label={tr('Sababu ya kubadilisha idadi')} />
+                  )}
+                </>
+              )}
             </div>
 
             <Field label="Tahadhari ya stock chini ikifika" error={errors.minStock?.message}>

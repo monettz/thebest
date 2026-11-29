@@ -7,7 +7,7 @@ import { createProduct, deleteProduct, listProducts } from './api';
 import { listNotifications, markRead } from './notifications';
 import { listAudit } from './audit';
 import { addExpense, getReport, getShopDashboardLive } from './ledger';
-import { createOrAddStock, createTransfer, listStoreImeis, listStockEvents, paySupplier, createPurchase } from './inventory';
+import { adjustStock, createOrAddStock, createTransfer, listStoreImeis, listStockEvents, paySupplier, createPurchase } from './inventory';
 import { completeSale, deleteSale, getDebtOverview, listPosProducts, listSales, payDebt, returnItems, salesFacts, todayDar, voidSale } from './sales';
 import { authUsers, localUsers, resetUsersForTest } from './users';
 
@@ -190,6 +190,21 @@ describe('stock rules in the shop', () => {
     expect(fresh.added).toBe(false);
     const shopOnly = (await listProducts('owner')).find((x) => x.id === fresh.productId)!;
     expect([shopOnly.inShop, shopOnly.inStore]).toEqual([true, false]); // added straight to the Shop: not a Store item
+  });
+
+  it('the owner sets a new quantity at one place from Edit, with a reason, and the other place stays', async () => {
+    await createProduct(owner, { name: 'Samsung cover A17', type: 'accessory', detail: '', costPrice: 4000, sellPrice: 10000, minStock: 1, initialShopQty: 8 }, 'SHOP');
+    const p = (await listProducts('owner')).find((x) => x.name === 'Samsung cover A17')!;
+    await expect(adjustStock(seller, { productId: p.id, location: 'SHOP', newQty: 10, reason: 'hesabu' })).rejects.toThrow(/Mmiliki/);
+    await expect(adjustStock(owner, { productId: p.id, location: 'SHOP', newQty: 10, reason: '' })).rejects.toThrow(/sababu/);
+    await adjustStock(owner, { productId: p.id, location: 'SHOP', newQty: 11, reason: 'mzigo mpya' });
+    expect((await listProducts('owner')).find((x) => x.id === p.id)!.shopQty).toBe(11);
+    await adjustStock(owner, { productId: p.id, location: 'SHOP', newQty: 6, reason: 'zimeharibika' });
+    const after = (await listProducts('owner')).find((x) => x.id === p.id)!;
+    expect([after.shopQty, after.storeQty]).toEqual([6, 0]);
+    expect((await listAudit('owner')).some((e) => e.action === 'STOCK_ADJUST' && e.detail.includes('11 → 6'))).toBe(true);
+    const phone = (await listProducts('owner')).find((x) => x.type === 'phone')!;
+    await expect(adjustStock(owner, { productId: phone.id, location: 'SHOP', newQty: 1, reason: 'hesabu' })).rejects.toThrow(/IMEI/);
   });
 
   it('phone transfers move the exact IMEI between locations', async () => {

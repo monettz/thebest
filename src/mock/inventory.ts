@@ -18,6 +18,7 @@ import {
   findExistingProduct,
 } from '@shared/stock';
 import { todayDar } from '@/lib/dar';
+import { logAudit } from './audit';
 import { createProduct, internalProducts, moveStock, setProductPrices } from './api';
 import { productSchema, type ProductFormValues, type ProductInput } from '@shared/schemas';
 import { SEED_PRODUCTS } from './seed';
@@ -590,6 +591,45 @@ export async function createOrAddStock(
     await addStoreStockDirect(user, { lines: [{ productId: existing.id, qty, imeis }] });
   }
   return { added: true, productId: existing.id };
+}
+
+/**
+ * The owner sets a new quantity for a product at one place (Shop or Store). The difference is recorded as
+ * an ADJUSTMENT movement with a reason, and in the audit log; the other place is not touched. Phones are
+ * not adjusted here: each one has an IMEI (add them with "Ingiza stock", remove them with a stock count).
+ */
+export async function adjustStock(
+  user: { name: string; role: Role },
+  req: { productId: number; location: 'SHOP' | 'STORE'; newQty: number; reason: string },
+): Promise<void> {
+  if (user.role !== 'owner') throw new Error('Mmiliki tu ndiye anaweza kubadilisha idadi');
+  await ensureFresh();
+  const p = internalProducts().find((x) => x.id === req.productId);
+  if (!p) throw new Error('Bidhaa haipo');
+  if (p.type === 'phone') throw new Error('Simu zina IMEI: ongeza kwa "Ingiza stock" na punguza kwa "Kuhesabu stock"');
+  if (!Number.isInteger(req.newQty) || req.newQty < 0) throw new Error('Idadi mpya si sahihi');
+  const reason = req.reason.trim();
+  if (reason.length < 3) throw new Error('Andika sababu ya kubadilisha idadi');
+  const current = req.location === 'SHOP' ? p.shopQty : p.storeQty;
+  const delta = req.newQty - current;
+  if (delta === 0) return;
+  if (isRemote()) {
+    return write(async () => {
+      await rpc('rpc_adjust_stock', { payload: { productId: p.id, location: req.location, newQty: req.newQty, reason } });
+    });
+  }
+  moveStock({
+    productId: p.id,
+    from: delta < 0 ? req.location : null,
+    to: delta > 0 ? req.location : null,
+    qty: Math.abs(delta),
+    type: 'ADJUSTMENT',
+    refType: 'adjust',
+    userName: user.name,
+    note: `Marekebisho: ${reason}`,
+  });
+  logAudit(user.name, 'STOCK_ADJUST', p.id, `${p.name} ${req.location === 'SHOP' ? 'dukani' : 'store'}: ${current} → ${req.newQty} (${reason})`);
+  await delay(null);
 }
 
 export async function addStoreStockDirect(

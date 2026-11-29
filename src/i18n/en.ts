@@ -1204,4 +1204,13 @@ export const EN: Record<string, string> = {
   'Vipande dukani': 'Units in shop',
   'Bidhaa za Store, bei zake na idadi iliyopo Store.': 'Store products, their prices and the quantity in the Store.',
   'Bidhaa za dukani, bei zake na idadi iliyopo dukani.': 'Shop products, their prices and the quantity in the Shop.',
+  'Idadi Store': 'Quantity in Store',
+  'Idadi Dukani': 'Quantity in Shop',
+  'Sasa: {n}': 'Now: {n}',
+  'Sasa: {n}. Simu zina IMEI: ongeza kwa "Ingiza stock" na punguza kwa "Kuhesabu stock".': 'Now: {n}. Phones have IMEIs: add them with "Add stock" and remove them with "Stock count".',
+  'Sababu (lazima), mfano: zimeharibika, hesabu imekosewa': 'Reason (required), e.g. damaged, miscounted',
+  'Sababu ya kubadilisha idadi': 'Reason for changing the quantity',
+  'Idadi mpya si sahihi': 'The new quantity is not valid',
+  'Andika sababu ya kubadilisha idadi': 'Write the reason for changing the quantity',
+  'Kurekebisha idadi': 'Quantity change',
 };
