@@ -409,11 +409,15 @@ export default function ReceiveForm({ location }: { location: 'STORE' | 'SHOP' }
             hideHeading
             location={location}
             onCancel={() => setCreating(false)}
-            onCreated={(_id, created) => {
+            onCreated={(_id, created, added) => {
               for (const k of ['products', 'store-feed', 'store-dashboard', 'store-imeis', 'pos-products', 'movements']) void qc.invalidateQueries({ queryKey: [k] });
               setCreating(false);
               setDone(null);
-              setCreatedMsg(() => () => tr('Bidhaa mpya "{1}" imesajiliwa na vipande {2} vimeongezwa {3}.', { 1: created.name, 2: created.initialShopQty, 3: location === 'STORE' ? 'Store' : 'Dukani' }));
+              setCreatedMsg(() => () =>
+                added
+                  ? tr('"{name}" ilikuwepo: vipande {qty} vimeongezwa {place} tu.', { name: created.name, qty: created.initialShopQty, place: location === 'STORE' ? tr('Store') : tr('Dukani') })
+                  : tr('Bidhaa mpya "{1}" imesajiliwa na vipande {2} vimeongezwa {3}.', { 1: created.name, 2: created.initialShopQty, 3: location === 'STORE' ? 'Store' : 'Dukani' }),
+              );
             }}
           />
         </Modal>

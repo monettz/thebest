@@ -250,6 +250,27 @@ export interface NewProductDuplicateCheckInput {
  * `barcode`, registered `IMEI`, or identical `(name, detail, type)` when no distinguishing identifier is given.
  * Does not rely on `name` alone when `detail`, `code`, or `barcode` distinguishes the product.
  */
+/**
+ * The existing product a "new product" entry really is: same SKU, same barcode, or the same name, detail
+ * and type. Adding it again means adding stock to that product, not creating a second one.
+ */
+export function findExistingProduct<T extends ExistingProductRef>(
+  input: { name: string; detail?: string; type: ProductType; code?: string; barcode?: string },
+  existing: T[],
+): T | undefined {
+  const norm = (s?: string) => (s ?? '').trim().toLowerCase();
+  const code = norm(input.code), barcode = norm(input.barcode), name = norm(input.name), detail = norm(input.detail);
+  if (code) {
+    const byCode = existing.find((p) => norm(p.code) === code);
+    if (byCode) return byCode;
+  }
+  if (barcode) {
+    const byBarcode = existing.find((p) => p.barcode && norm(p.barcode) === barcode);
+    if (byBarcode) return byBarcode;
+  }
+  return existing.find((p) => norm(p.name) === name && norm(p.detail) === detail && p.type === input.type);
+}
+
 export function validateNewProductDuplicates(
   input: NewProductDuplicateCheckInput,
   ctx: { existingProducts: ExistingProductRef[]; knownImeis: ReadonlySet<string> },

@@ -7,7 +7,7 @@ import { createProduct, deleteProduct, listProducts } from './api';
 import { listNotifications, markRead } from './notifications';
 import { listAudit } from './audit';
 import { addExpense, getReport, getShopDashboardLive } from './ledger';
-import { createTransfer, listStoreImeis, listStockEvents, paySupplier, createPurchase } from './inventory';
+import { createOrAddStock, createTransfer, listStoreImeis, listStockEvents, paySupplier, createPurchase } from './inventory';
 import { completeSale, deleteSale, getDebtOverview, listPosProducts, listSales, payDebt, returnItems, salesFacts, todayDar, voidSale } from './sales';
 import { authUsers, localUsers, resetUsersForTest } from './users';
 
@@ -172,6 +172,22 @@ describe('stock rules in the shop', () => {
     const alerts = await listNotifications(owner);
     expect(alerts.some((n) => n.kind === 'SALE_DELETED' && n.detail.includes('kosa la kuingiza'))).toBe(true);
     expect((await listNotifications(seller)).some((n) => n.kind === 'SALE_DELETED')).toBe(false);
+  });
+
+  it('adding a product that already exists puts the quantity in that place only', async () => {
+    await createProduct(owner, { name: 'Samsung cover A56', type: 'accessory', detail: '', costPrice: 2000, sellPrice: 5000, minStock: 1, initialShopQty: 30 }, 'STORE');
+    const inStore = (await listProducts('owner')).find((x) => x.name === 'Samsung cover A56')!;
+    expect([inStore.storeQty, inStore.shopQty]).toEqual([30, 0]);
+
+    const res = await createOrAddStock(owner, { name: 'samsung cover a56 ', type: 'accessory', detail: '', costPrice: 2000, sellPrice: 5000, minStock: 5, initialShopQty: 12 }, 'SHOP');
+    expect(res).toEqual({ added: true, productId: inStore.id });
+    const after = (await listProducts('owner')).find((x) => x.id === inStore.id)!;
+    expect([after.storeQty, after.shopQty]).toEqual([30, 12]); // Store untouched, Shop got its own 12
+    expect(after.inShop).toBe(true);
+    expect((await listProducts('owner')).filter((x) => x.name.toLowerCase() === 'samsung cover a56')).toHaveLength(1);
+
+    const fresh = await createOrAddStock(owner, { name: 'Samsung cover A57', type: 'accessory', detail: '', costPrice: 2000, sellPrice: 5000, minStock: 1, initialShopQty: 4 }, 'SHOP');
+    expect(fresh.added).toBe(false);
   });
 
   it('phone transfers move the exact IMEI between locations', async () => {

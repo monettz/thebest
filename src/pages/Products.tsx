@@ -19,7 +19,6 @@ import { useAuth } from '@/lib/auth';
 import { useLocationCode } from '@/lib/location';
 import { formatNumber, formatTZS, formatTZSCompact, HIDDEN } from '@/lib/format';
 import {
-  createProduct,
   currentSettings,
   archiveProduct,
   deleteProduct,
@@ -28,7 +27,7 @@ import {
   updateProductImage,
   type ProductRow,
 } from '@/mock/api';
-import { allImeis } from '@/mock/inventory';
+import { allImeis, createOrAddStock } from '@/mock/inventory';
 import { Badge, Button, Card, Field, PageHeader, Spinner, StockBadge, Tabs, cx } from '@/components/ui';
 import { BoxIcon, PencilIcon, PhoneIcon, RestoreIcon, SearchIcon, TrashIcon } from '@/components/ui/icons';
 import { tr } from '@/i18n';
@@ -1211,7 +1210,8 @@ export function CreateProductForm({
   hideHeading,
   location = 'SHOP',
 }: {
-  onCreated: (createdId: number, created: ProductInput) => void;
+  /** `added`: the product already existed, so the quantity went onto it (at this place only). */
+  onCreated: (createdId: number, created: ProductInput, added?: boolean) => void;
   onCancel?: () => void;
   onSwitchToStore?: () => void;
   hideHeading?: boolean;
@@ -1256,13 +1256,26 @@ export function CreateProductForm({
   const targetQty = Number.isFinite(Number(rawQty)) && Number(rawQty) > 0 ? Math.floor(Number(rawQty)) : 0;
 
   const add = useMutation({
-    mutationFn: (v: ProductFormValues) => createProduct(user!, v, location),
-    onSuccess: (createdId, vars) => {
+    mutationFn: (v: ProductFormValues) => createOrAddStock(user!, v, location),
+    onSuccess: ({ added, productId: createdId }, vars) => {
       const parsed = productSchema.parse(vars);
       reset();
       setFormImageError('');
       setImeiDraft('');
       setImeiDraftError('');
+      if (added) {
+        showSuccess({
+          title: tr('Stock imeongezwa'),
+          message: tr('"{name}" ilikuwepo: vipande {qty} vimeongezwa {place} tu.', {
+            name: parsed.name,
+            qty: parsed.initialShopQty,
+            place: location === 'STORE' ? tr('Store') : tr('Dukani'),
+          }),
+          secondary: { label: tr('Ongeza bidhaa nyingine') },
+        });
+        onCreated(createdId, parsed, true);
+        return;
+      }
       showSuccess({
         title: tr('Bidhaa imehifadhiwa!'),
         message: tr('{name} imeongezwa kwenye orodha. Ingiza stock ili ianze kuuzwa.', { name: parsed.name }),

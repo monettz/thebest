@@ -1196,4 +1196,7 @@ export const EN: Record<string, string> = {
   'Futa kabisa': 'Delete for good',
   'Pesa za kumrudishia mteja': 'Money to give back',
   'Mauzo yamefutwa kabisa': 'Sale deleted',
+  'Stock imeongezwa': 'Stock added',
+  '"{name}" ilikuwepo: vipande {qty} vimeongezwa {place} tu.': '"{name}" already existed: {qty} units were added ({place} only).',
+  '"{1}" imefichwa. Irudishe kwenye orodha kwanza (Bidhaa → Zilizofichwa).': '"{1}" is hidden. Bring it back to the list first (Products → Hidden).',
 };

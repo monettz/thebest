@@ -15,9 +15,11 @@ import {
   type DirectStockLineInput,
   type PurchaseInput,
   type TransferLineInput,
+  findExistingProduct,
 } from '@shared/stock';
 import { todayDar } from '@/lib/dar';
-import { internalProducts, moveStock, setProductPrices } from './api';
+import { createProduct, internalProducts, moveStock, setProductPrices } from './api';
+import { productSchema, type ProductFormValues, type ProductInput } from '@shared/schemas';
 import { SEED_PRODUCTS } from './seed';
 import { supabase } from '@/lib/supabase';
 import { check, ensureFresh, isRemote, rpc, write } from './sync';
@@ -556,6 +558,40 @@ export async function addShopStock(
  * Add stock directly to STORE without requiring a supplier invoice.
  * Increases Store stock and registers new IMEIs into IN_STORE.
  */
+/**
+ * "Add product" at the Shop or the Store. A product that already exists is not created twice: its new
+ * quantity (and phone IMEIs) goes to that place only, and the other place is left exactly as it was.
+ */
+export async function createOrAddStock(
+  user: { name: string; role: Role },
+  input: ProductFormValues | ProductInput,
+  location: 'SHOP' | 'STORE',
+): Promise<{ added: boolean; productId: number }> {
+  const parsed = productSchema.safeParse(input);
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Taarifa za bidhaa si sahihi');
+  const data = parsed.data;
+  await ensureFresh();
+  const existing = findExistingProduct(data, internalProducts());
+  if (!existing) return { added: false, productId: await createProduct(user, input, location) };
+  if (existing.archived) throw new Error(`"${existing.name}" imefichwa. Irudishe kwenye orodha kwanza (Bidhaa → Zilizofichwa).`);
+  const qty = Number(data.initialShopQty);
+  const imeis = data.imeis ?? [];
+  if (location === 'SHOP') {
+    const owner = user.role === 'owner';
+    await addShopStock(user, {
+      lines: [{
+        productId: existing.id, name: existing.name, type: existing.type, qty,
+        unitCost: owner && data.costPrice > 0 ? data.costPrice : 0,
+        imeis,
+        sellPrice: data.sellPrice > 0 ? data.sellPrice : undefined,
+      }],
+    });
+  } else {
+    await addStoreStockDirect(user, { lines: [{ productId: existing.id, qty, imeis }] });
+  }
+  return { added: true, productId: existing.id };
+}
+
 export async function addStoreStockDirect(
   user: { name: string; role?: Role },
   req: { lines: { productId: number; qty: number; imeis?: string[] }[] },

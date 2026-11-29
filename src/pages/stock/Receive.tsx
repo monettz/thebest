@@ -184,13 +184,13 @@ export default function Receive() {
                 hideHeading
                 location="STORE"
                 onCancel={() => setShowCreateProductForm(false)}
-                onCreated={(_createdId, created) => {
+                onCreated={(_createdId, created, added) => {
                   for (const k of ['products', 'store-feed', 'store-dashboard', 'store-imeis', 'pos-products', 'movements']) {
                     void qc.invalidateQueries({ queryKey: [k] });
                   }
                   setShowCreateProductForm(false);
                   setActiveTab('existing');
-                  setSuccessMsg(`Bidhaa mpya "${created.name}" imesajiliwa Store kikamilifu.`);
+                  setSuccessMsg(added ? tr('"{name}" ilikuwepo: vipande {qty} vimeongezwa {place} tu.', { name: created.name, qty: created.initialShopQty, place: tr('Store') }) : `Bidhaa mpya "${created.name}" imesajiliwa Store kikamilifu.`);
                 }}
               />
             </div>

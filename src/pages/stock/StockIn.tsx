@@ -744,14 +744,16 @@ export default function StockIn() {
                     setShowCreateProductForm(false);
                     setSource('store');
                   }}
-                  onCreated={(_createdId, created) => {
+                  onCreated={(_createdId, created, added) => {
                     invalidateAll();
                     setShowCreateProductForm(false);
                     setSuccessMsg(() => () =>
-                      tr('Bidhaa mpya "{1}" imesajiliwa na vipande {2} vimeongezwa moja kwa moja Dukani.', {
-                        1: created.name,
-                        2: created.initialShopQty,
-                      }),
+                      added
+                        ? tr('"{name}" ilikuwepo: vipande {qty} vimeongezwa {place} tu.', { name: created.name, qty: created.initialShopQty, place: tr('Dukani') })
+                        : tr('Bidhaa mpya "{1}" imesajiliwa na vipande {2} vimeongezwa moja kwa moja Dukani.', {
+                            1: created.name,
+                            2: created.initialShopQty,
+                          }),
                     );
                   }}
                 />
