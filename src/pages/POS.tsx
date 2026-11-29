@@ -12,7 +12,7 @@ import {
 } from '@shared/sales';
 import { ROLE_LABEL, type PaymentMethod } from '@shared/constants';
 import { useAuth } from '@/lib/auth';
-import { formatTZS } from '@/lib/format';
+import { formatTZS, matchesWords } from '@/lib/format';
 import { getSettings } from '@/mock/api';
 import { completeSale, listPosProducts, todayDar, type PosProduct } from '@/mock/sales';
 import { Button, PageHeader, Spinner, Tabs, cx } from '@/components/ui';
@@ -273,7 +273,7 @@ export default function POS() {
 
   const needle = q.trim().toLowerCase();
   const list = products.filter(
-    (p) => (filter === 'all' || p.type === filter) && (!needle || p.name.toLowerCase().includes(needle) || p.imeis.some((i) => i.includes(needle))),
+    (p) => (filter === 'all' || p.type === filter) && (!needle || matchesWords(needle, p.name, p.detail, p.code) || p.imeis.some((i) => i.includes(needle))),
   );
 
   const cartCount = cart.lines.reduce((s, l) => s + l.qty, 0);
@@ -563,7 +563,7 @@ function ScanImeiModal({
     if (!cleaned) return availableUnits;
     const q = cleaned.toLowerCase();
     return availableUnits.filter(
-      (u) => u.imei.includes(cleaned) || u.product.name.toLowerCase().includes(q),
+      (u) => u.imei.includes(cleaned) || matchesWords(q, u.product.name),
     );
   }, [availableUnits, cleaned]);
 

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PAYMENT_LABEL, type PaymentMethod } from '@shared/constants';
 import { useAuth } from '@/lib/auth';
 import { timeDar, todayDar } from '@/lib/dar';
-import { dayName, dayShort, formatCompact, formatDayMonth, formatLongDate, formatTZS, monthShort } from '@/lib/format';
+import { dayName, dayShort, formatCompact, formatDayMonth, formatLongDate, formatTZS, monthShort, matchesWords } from '@/lib/format';
 import { listProducts } from '@/mock/api';
 import { getShopDashboardLive } from '@/mock/ledger';
 import { getDebtOverview, listSales, type SaleListItem } from '@/mock/sales';
@@ -252,9 +252,9 @@ export default function Dashboard() {
           value: perDay[i],
         }));
 
-  const top = data.topProducts.filter((t) => !needle || t.name.toLowerCase().includes(needle));
+  const top = data.topProducts.filter((t) => matchesWords(needle, t.name));
   const lowStock = (products ?? [])
-    .filter((x) => x.inShop && x.shopStatus !== 'IPO' && (!needle || x.name.toLowerCase().includes(needle)))
+    .filter((x) => x.inShop && x.shopStatus !== 'IPO' && matchesWords(needle, x.name, x.detail, x.code))
     .sort((a, b) => a.shopQty - a.minStock - (b.shopQty - b.minStock));
   const sales = (recent ?? []).filter((s) => !needle || s.receiptNo.toLowerCase().includes(needle) || s.customerName.toLowerCase().includes(needle));
 

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { validateTransfer, type TransferLineInput } from '@shared/stock';
 import { useAuth } from '@/lib/auth';
 import { useLocationCode } from '@/lib/location';
-import { formatNumber, formatTZS, HIDDEN } from '@/lib/format';
+import { formatNumber, formatTZS, HIDDEN, matchesWords } from '@/lib/format';
 import { listProducts, type ProductRow } from '@/mock/api';
 import { createTransfer, imeisIn, listStoreImeis } from '@/mock/inventory';
 import { Badge, Button, Card, PageHeader, Spinner, StockBadge, cx } from '@/components/ui';
@@ -72,9 +72,7 @@ export default function StockIn() {
   const filteredStoreProducts = storeEligibleProducts.filter((p) => {
     if (!needle) return true;
     return (
-      p.name.toLowerCase().includes(needle) ||
-      p.detail.toLowerCase().includes(needle) ||
-      p.code.toLowerCase().includes(needle) ||
+      matchesWords(needle, p.name, p.detail, p.code) ||
       (p.barcode?.toLowerCase().includes(needle) ?? false) ||
       p.storeImeis.some((i) => i.includes(needle))
     );

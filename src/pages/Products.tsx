@@ -17,7 +17,7 @@ import { luhnValid } from '@shared/sales';
 import { parseImeis } from '@shared/stock';
 import { useAuth } from '@/lib/auth';
 import { useLocationCode } from '@/lib/location';
-import { formatNumber, formatTZS, formatTZSCompact, HIDDEN } from '@/lib/format';
+import { formatNumber, formatTZS, formatTZSCompact, HIDDEN, matchesWords } from '@/lib/format';
 import {
   currentSettings,
   archiveProduct,
@@ -191,9 +191,7 @@ export default function Products() {
     if (!matchesFilter) return false;
     if (!needle) return true;
     return (
-      p.name.toLowerCase().includes(needle) ||
-      p.detail.toLowerCase().includes(needle) ||
-      p.code.toLowerCase().includes(needle) ||
+      matchesWords(needle, p.name, p.detail, p.code) ||
       (p.barcode?.toLowerCase().includes(needle) ?? false) ||
       p.storeImeis.some((imei) => imei.includes(needle)) ||
       p.shopImeis.some((imei) => imei.includes(needle))

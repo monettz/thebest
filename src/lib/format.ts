@@ -83,3 +83,14 @@ export function displayPhone(p: string): string {
 
 /** What a seller sees in place of the buying price: it stays in the database, the owner alone sees it. */
 export const HIDDEN = '-';
+
+/**
+ * Search: true when every word typed appears in one of the texts, in any order and any case.
+ * "samsung a56" and "A56 samsung" both find "Samsung cover A56".
+ */
+export function matchesWords(query: string, ...texts: (string | null | undefined)[]): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = texts.filter(Boolean).join(' ').toLowerCase();
+  return words.every((w) => hay.includes(w));
+}

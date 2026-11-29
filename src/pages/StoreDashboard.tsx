@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
-import { formatDate, formatNumber, formatTZS, formatTZSCompact, HIDDEN } from '@/lib/format';
+import { formatDate, formatNumber, formatTZS, formatTZSCompact, HIDDEN, matchesWords } from '@/lib/format';
 import { getStoreDashboard, listProducts, type ProductRow } from '@/mock/api';
 import { getStoreFeed, listStockEvents } from '@/mock/inventory';
 import { AnimatedNumber, Badge, Button, Card, Kpi, PageHeader, Spinner, StockBadge, Tabs } from '@/components/ui';
@@ -50,9 +50,7 @@ export default function StoreDashboard() {
     (p) =>
       (filter === 'all' || p.type === filter) &&
       (!needle ||
-        p.name.toLowerCase().includes(needle) ||
-        p.detail.toLowerCase().includes(needle) ||
-        p.code.toLowerCase().includes(needle) ||
+        matchesWords(needle, p.name, p.detail, p.code) ||
         (p.barcode?.toLowerCase().includes(needle) ?? false) ||
         p.storeImeis.some((i) => i.includes(needle)) ||
         p.shopImeis.some((i) => i.includes(needle))),

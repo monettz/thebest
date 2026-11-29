@@ -7,7 +7,7 @@ import { Badge, Button, Card, PageHeader, Spinner, cx } from '@/components/ui';
 import { BoxIcon, PlusIcon, WarehouseIcon, SearchIcon } from '@/components/ui/icons';
 import { CreateProductForm } from '@/pages/Products';
 import { Stepper } from '../pos/Cart';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, matchesWords } from '@/lib/format';
 import { tr } from '@/i18n';
 import { parseImeis } from '@shared/stock';
 
@@ -241,7 +241,7 @@ export default function Receive() {
               }}
             >
               <option value="">-- Chagua kutoka kwenye orodha --</option>
-              {products.map((p) => (
+              {products.filter((p) => matchesWords(searchQuery, p.name, p.detail, p.code, p.barcode)).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({p.detail || p.code}) - Store: {p.storeQty}
                 </option>
