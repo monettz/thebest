@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
-import { formatDate, formatNumber, formatTZS, formatTZSCompact } from '@/lib/format';
+import { formatDate, formatNumber, formatTZS, formatTZSCompact, HIDDEN } from '@/lib/format';
 import { getStoreDashboard, listProducts, type ProductRow } from '@/mock/api';
 import { getStoreFeed, listStockEvents } from '@/mock/inventory';
 import { AnimatedNumber, Badge, Button, Card, Kpi, PageHeader, Spinner, StockBadge, Tabs } from '@/components/ui';
@@ -128,7 +128,7 @@ export default function StoreDashboard() {
                 <th className="px-4 py-2.5 font-medium">{tr('Bidhaa')}</th>
                 <th className="py-2.5 text-right font-medium">{tr('Store')}</th>
                 <th className="py-2.5 text-right font-medium">{tr('Dukani')}</th>
-                {isOwner && <th className="py-2.5 text-right font-medium">{tr('Bei ya kununua')}</th>}
+                <th className="py-2.5 text-right font-medium">{tr('Bei ya kununua')}</th>
                 <th className="px-4 py-2.5 text-right font-medium">{tr('Hali')}</th>
               </tr>
             </thead>
@@ -146,7 +146,7 @@ export default function StoreDashboard() {
                   </td>
                   <td className="text-right font-bold tabular-nums">{formatNumber(p.storeQty)}</td>
                   <td className="text-right tabular-nums text-body">{formatNumber(p.shopQty)}</td>
-                  {isOwner && <td className="text-right tabular-nums text-body">{formatTZS(p.costPrice ?? 0)}</td>}
+                  <td className="text-right tabular-nums text-body">{isOwner ? formatTZS(p.costPrice ?? 0) : HIDDEN}</td>
                   <td className="px-4 text-right"><StockBadge status={p.storeStatus} /></td>
                 </tr>
               ))}

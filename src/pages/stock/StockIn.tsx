@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { validateTransfer, type TransferLineInput } from '@shared/stock';
 import { useAuth } from '@/lib/auth';
 import { useLocationCode } from '@/lib/location';
-import { formatNumber, formatTZS } from '@/lib/format';
+import { formatNumber, formatTZS, HIDDEN } from '@/lib/format';
 import { listProducts, type ProductRow } from '@/mock/api';
 import { createTransfer, imeisIn, listStoreImeis } from '@/mock/inventory';
 import { Badge, Button, Card, PageHeader, Spinner, StockBadge, cx } from '@/components/ui';
@@ -545,6 +545,12 @@ export default function StockIn() {
                               </div>
                             </div>
 
+                            {!isOwner && (
+                              <div className="text-right">
+                                <span className="block text-[11.5px] text-muted">{tr('Bei ya kununua')}</span>
+                                <span className="text-[13.5px] font-semibold tabular-nums text-body">{HIDDEN}</span>
+                              </div>
+                            )}
                             {isOwner && (
                               <div className="flex items-center gap-3">
                                 <div className="text-right">

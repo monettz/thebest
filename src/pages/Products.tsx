@@ -17,7 +17,7 @@ import { luhnValid } from '@shared/sales';
 import { parseImeis } from '@shared/stock';
 import { useAuth } from '@/lib/auth';
 import { useLocationCode } from '@/lib/location';
-import { formatNumber, formatTZS, formatTZSCompact } from '@/lib/format';
+import { formatNumber, formatTZS, formatTZSCompact, HIDDEN } from '@/lib/format';
 import {
   createProduct,
   currentSettings,
@@ -371,7 +371,7 @@ export default function Products() {
             <thead>
               <tr className="border-b border-line bg-app text-left text-[11.5px] font-bold uppercase tracking-wider text-muted">
                 <th className="px-4 py-3">{tr('Bidhaa')}</th>
-                {isOwner && <th className="px-3 py-3 text-right">{tr('Bei ya kununua')}</th>}
+                <th className="px-3 py-3 text-right">{tr('Bei ya kununua')}</th>
                 <th className="px-3 py-3 text-right">{tr('Bei ya kuuza')}</th>
                 <th className="px-3 py-3 text-right">{tr('Store')}</th>
                 <th className="px-3 py-3 text-right">{tr('Dukani')}</th>
@@ -457,11 +457,9 @@ export default function Products() {
                         </div>
                       </div>
                     </td>
-                    {isOwner && (
-                      <td className="px-3 py-3 text-right tabular-nums text-muted">
-                        {priceText(p.costPrice)}
-                      </td>
-                    )}
+                    <td className="px-3 py-3 text-right tabular-nums text-muted">
+                      {isOwner ? priceText(p.costPrice) : HIDDEN}
+                    </td>
                     <td className="px-3 py-3 text-right font-bold tabular-nums text-ink">
                       {priceText(p.sellPrice)}
                     </td>
@@ -525,7 +523,7 @@ export default function Products() {
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={isOwner ? 7 : 6} className="p-8 text-center text-muted">
+                  <td colSpan={7} className="p-8 text-center text-muted">
                     {tr('Hakuna bidhaa iliyopatikana.')}
                   </td>
                 </tr>
@@ -612,21 +610,12 @@ export default function Products() {
                       <span className="block text-[12px] font-medium text-muted">{tr('Bei ya kuuza')}</span>
                       <span className="text-[16px] font-bold tabular-nums text-ink">{priceText(p.sellPrice)}</span>
                     </div>
-                    {isOwner ? (
-                      <div className="text-right">
-                        <span className="block text-[12px] text-muted">{tr('Bei ya kununua')}</span>
-                        <span className="text-[13px] font-semibold tabular-nums text-body">
-                          {priceText(p.costPrice)}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-right">
-                        <span className="block text-[12px] text-muted">{tr('Jumla ya stock')}</span>
-                        <span className="text-[13px] font-semibold tabular-nums text-body">
-                          {formatNumber(p.storeQty + p.shopQty)}
-                        </span>
-                      </div>
-                    )}
+                    <div className="text-right">
+                      <span className="block text-[12px] text-muted">{tr('Bei ya kununua')}</span>
+                      <span className="text-[13px] font-semibold tabular-nums text-body">
+                        {isOwner ? priceText(p.costPrice) : HIDDEN}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -1013,12 +1002,10 @@ function ProductDetailsModal({
               <span className="block text-[12px] text-muted">{tr('Bei ya kuuza')}</span>
               <span className="text-[16px] font-bold tabular-nums text-ink">{priceText(p.sellPrice)}</span>
             </div>
-            {isOwner && (
-              <div>
-                <span className="block text-[12px] text-muted">{tr('Bei ya kununua')}</span>
-                <span className="text-[16px] font-bold tabular-nums text-ink">{priceText(p.costPrice)}</span>
-              </div>
-            )}
+            <div>
+              <span className="block text-[12px] text-muted">{tr('Bei ya kununua')}</span>
+              <span className="text-[16px] font-bold tabular-nums text-ink">{isOwner ? priceText(p.costPrice) : HIDDEN}</span>
+            </div>
           </div>
 
           {p.type === 'phone' && (
@@ -1383,9 +1370,15 @@ export function CreateProductForm({
 
       {/* Store: prices may wait until the product moves to the Shop. Shop: it sells at once, so both are needed. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label={location === 'STORE' ? 'Bei ya kununua (hiari)' : 'Bei ya kununua'} error={errors.costPrice?.message}>
-          <input className="input h-11" inputMode="numeric" placeholder={tr('TSh')} {...register('costPrice')} />
-        </Field>
+        {user?.role === 'owner' ? (
+          <Field label={location === 'STORE' ? 'Bei ya kununua (hiari)' : 'Bei ya kununua'} error={errors.costPrice?.message}>
+            <input className="input h-11" inputMode="numeric" placeholder={tr('TSh')} {...register('costPrice')} />
+          </Field>
+        ) : (
+          <Field label="Bei ya kununua">
+            <input className="input h-11" value={HIDDEN} disabled readOnly aria-describedby="cost-owner-only" />
+          </Field>
+        )}
         <Field label={location === 'STORE' ? 'Bei ya kuuza (hiari)' : 'Bei ya kuuza'} error={errors.sellPrice?.message}>
           <input className="input h-11" inputMode="numeric" placeholder={tr('TSh')} {...register('sellPrice')} />
         </Field>
@@ -1519,7 +1512,7 @@ export function CreateProductForm({
           )}
         </div>
       </Field>
-      <p className="text-[12.5px] text-muted">{tr('Bei ya kununua inaonekana kwa mmiliki tu.')}</p>
+      <p id="cost-owner-only" className="text-[12.5px] text-muted">{tr('Bei ya kununua inaonekana kwa mmiliki tu.')}</p>
 
       {add.isError && (
         <div role="alert" className="rounded-[10px] border border-bad-fg/30 bg-bad-bg px-3.5 py-2.5 text-[13px] font-medium text-bad-fg space-y-1.5">

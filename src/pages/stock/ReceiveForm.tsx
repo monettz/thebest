@@ -6,7 +6,7 @@ import { luhnValid } from '@shared/sales';
 import { parseImeis, validatePurchase, type PurchaseInput } from '@shared/stock';
 import { useAuth } from '@/lib/auth';
 import { todayDar } from '@/lib/dar';
-import { formatNumber, formatTZS } from '@/lib/format';
+import { formatNumber, formatTZS, HIDDEN } from '@/lib/format';
 import { listProducts } from '@/mock/api';
 import { allImeis, createPurchase, listSuppliers, saveSupplier } from '@/mock/inventory';
 import Modal from '@/components/Modal';
@@ -212,7 +212,7 @@ export default function ReceiveForm({ location }: { location: 'STORE' | 'SHOP' }
                   <tr className="bg-app/60 text-left text-[13px] text-muted">
                     <th className="px-4 py-2.5 font-medium">{tr('Bidhaa')}</th>
                     <th className="py-2.5 font-medium">{tr('Idadi')}</th>
-                    {isOwner && <th className="py-2.5 text-right font-medium">{tr('Bei ya kununua')}</th>}
+                    <th className="py-2.5 text-right font-medium">{tr('Bei ya kununua')}</th>
                     {isOwner && <th className="px-4 py-2.5 text-right font-medium">{tr('Jumla')}</th>}
                   </tr>
                 </thead>
@@ -235,6 +235,7 @@ export default function ReceiveForm({ location }: { location: 'STORE' | 'SHOP' }
                             onPlus={() => patchLine(l.productId, { qty: l.qty + 1 })}
                           />
                         </td>
+                        {!isOwner && <td className="text-right tabular-nums text-muted">{HIDDEN}</td>}
                         {isOwner && (
                           <td className="text-right">
                             <input

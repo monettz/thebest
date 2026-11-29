@@ -80,3 +80,6 @@ export function displayPhone(p: string): string {
   const local = p.startsWith('255') ? '0' + p.slice(3) : p;
   return local.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3');
 }
+
+/** What a seller sees in place of the buying price: it stays in the database, the owner alone sees it. */
+export const HIDDEN = '-';
