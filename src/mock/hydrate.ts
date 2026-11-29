@@ -1,5 +1,6 @@
 /**
- * Loads every table from Supabase into the in-memory engine (the cache the business rules run on).
+ * Loads the tables from Supabase into the in-memory engine (the cache the business rules run on).
+ * Small tables are read whole; big ones only for rows changed since the last load (./rowCache).
  * Called through ./sync (`ensureFresh` before reads, `commit` after writes). Rows keep the database ids,
  * so ids on screen always match what the server holds.
  */
@@ -17,8 +18,8 @@ import { hydrateUsers } from './users';
 import { hydrateAudit, type AuditAction } from './audit';
 import { hydrateSms } from './sms';
 import { setLoader } from './sync';
-
-type Row = Record<string, any>;
+import { emptyTable, fromSnapshot, merge, pruneByProduct, sorted, startAfter, toSnapshot, type Row, type Snapshot, type TableCache } from './rowCache';
+import { idbClear, idbDel, idbGet, idbSet } from '@/lib/idbCache';
 
 const PAGE = 1000;
 
@@ -35,14 +36,6 @@ async function all(table: string, columns: string, order = 'id'): Promise<Row[]>
   return out;
 }
 
-async function optional(fn: () => Promise<Row[]>): Promise<Row[]> {
-  try {
-    return await fn();
-  } catch {
-    return [];
-  }
-}
-
 function emptyAll(): void {
   hydrateCatalog([], [], DEFAULT_SETTINGS);
   hydrateInventory({ units: [], suppliers: [], purchases: [], payments: [], transfers: [] });
@@ -54,8 +47,13 @@ function emptyAll(): void {
   hydrateSms([]);
 }
 
-/** Wipes the in-memory copy (on sign-out, so the next user never sees the previous user's data). */
-export const clearAll = emptyAll;
+/** Wipes the in-memory copy and the one saved on this device (on sign-out, so the next user never sees the previous user's data). */
+export function clearAll(): void {
+  cache = null;
+  restoredFor = null;
+  emptyAll();
+  void idbClear();
+}
 
 const toSettings = (r: Row | undefined): Settings =>
   r
@@ -76,48 +74,190 @@ const toSettings = (r: Row | undefined): Settings =>
       }
     : DEFAULT_SETTINGS;
 
+/* ---------- Changes-only loading (see ./rowCache and migration 012) ---------- */
+const CACHE_V = 1;
+/** Start again from scratch once a week, so anything the change tracking could miss is corrected. */
+const FULL_EVERY_MS = 7 * 86_400_000;
+const cacheKey = (uid: string) => `rows:${uid}`;
+
+/** Big tables: only rows changed since the last load are downloaded. */
+const DELTA: Record<string, string> = {
+  stock_movements: 'id,product_id,from_location,to_location,qty,type,ref_type,ref_id,user_name,note,created_at',
+  inventory_units: 'id,imei,product_id,status',
+  supplier_payments: 'id,supplier_id,purchase_id,amount,method,user_name,paid_at',
+  transfers: 'id,user_name,note,items,created_at',
+  customers: 'id,name,phone,area,id_number,notes,created_at',
+  sales: 'id,receipt_no,user_name,customer_id,subtotal,discount,total,due_date,status,voided_by,void_reason,voided_at,created_at',
+  sale_items: 'id,sale_id,product_id,name,qty,unit_price,imei,returned_qty',
+  payments: 'id,sale_id,method,amount,kind,user_name,reference,idempotency_key,paid_at',
+  sale_returns: 'id,sale_id,by_user,reason,condition,value,refund_amount,items,created_at',
+  expenses: 'id,category,amount,description,method,spent_on,user_name,idempotency_key',
+  cash_closings: 'id,closing_date,user_name,expected_cash,counted_cash,difference,note',
+  audit_logs: 'id,user_name,action,subject_id,detail,created_at',
+  sms_logs: 'id,to_phone,body,type,status,dedupe_key,created_at',
+};
+/** Tables a seller may not read: an error there means "nothing for you", not a failed load. */
+const OPTIONAL = new Set(['supplier_payments', 'audit_logs', 'sms_logs']);
+
+interface Cache {
+  uid: string;
+  role: string;
+  fullAt: number;
+  tables: Record<string, TableCache>;
+}
+let cache: Cache | null = null;
+let restoredFor: string | null = null;
+
+const freshCache = (uid: string): Cache => ({ uid, role: '', fullAt: Date.now(), tables: {} });
+const missingSyncColumn = (msg: string) => /sync_ver|rpc_(owner_costs|purchases)_since|PGRST202|42703|42883/.test(msg);
+
+/** Rows with sync_ver above `after`, page by page. */
+async function since(table: string, columns: string, after: number): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from(table).select(`${columns},sync_ver`).gt('sync_ver', after).order('sync_ver', { ascending: true }).range(from, from + PAGE - 1);
+    if (error) throw new Error(`${table}: ${error.message} ${error.code ?? ''}`);
+    const rows = (data ?? []) as unknown as Row[];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
+/** Brings one big table up to date. Returns true when something new arrived. */
+async function syncTable(c: Cache, table: string): Promise<boolean> {
+  const t = (c.tables[table] ??= emptyTable());
+  const before = t.ver;
+  try {
+    merge(t, await since(table, DELTA[table], startAfter(t)));
+    return t.ver > before;
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (missingSyncColumn(msg)) {
+      // Database without migration 012 yet: load the whole table, as before.
+      const fresh = emptyTable();
+      merge(fresh, await all(table, DELTA[table]), () => 0);
+      c.tables[table] = fresh;
+      return true;
+    }
+    if (OPTIONAL.has(table)) {
+      c.tables[table] = emptyTable();
+      return false;
+    }
+    throw e;
+  }
+}
+
+/** Owner's costs: products in full (small), sale lines changed only. A seller gets an error and no costs. */
+async function syncCosts(c: Cache): Promise<{ productCost: Map<number, number>; changed: boolean }> {
+  const productCost = new Map<number, number>();
+  const t = (c.tables._costs ??= emptyTable());
+  const before = t.ver;
+  let res = await supabase.rpc('rpc_owner_costs_since', { p_after: startAfter(t) });
+  let legacy = false;
+  if (res.error && missingSyncColumn(`${res.error.message} ${res.error.code}`)) {
+    res = await supabase.rpc('rpc_owner_costs');
+    legacy = true;
+  }
+  if (res.error || !res.data) {
+    c.tables._costs = emptyTable();
+    return { productCost, changed: before > 0 };
+  }
+  const data = res.data as { products: [number, number][]; saleItems: [number, number, number?][] };
+  for (const [id, cost] of data.products) productCost.set(Number(id), Number(cost));
+  const target = legacy ? (c.tables._costs = emptyTable()) : t;
+  merge(target, data.saleItems.map(([id, cost, ver]) => ({ id, cost, sync_ver: ver ?? 0 })));
+  return { productCost, changed: legacy || target.ver > before };
+}
+
+/** Purchases come through a function (it strips costs for a seller). */
+async function syncPurchases(c: Cache): Promise<boolean> {
+  const t = (c.tables._purchases ??= emptyTable());
+  const before = t.ver;
+  const res = await supabase.rpc('rpc_purchases_since', { p_after: startAfter(t) });
+  if (res.error && missingSyncColumn(`${res.error.message} ${res.error.code}`)) {
+    const old = await supabase.rpc('rpc_purchases');
+    if (old.error) throw new Error(`purchases: ${old.error.message}`);
+    const fresh = emptyTable();
+    merge(fresh, (old.data ?? []) as Row[], () => 0);
+    c.tables._purchases = fresh;
+    return true;
+  }
+  if (res.error) throw new Error(`purchases: ${res.error.message}`);
+  merge(t, (res.data ?? []) as Row[], (r) => Number(r.ver ?? 0));
+  return t.ver > before;
+}
+
 async function loadAll(): Promise<void> {
   const { data: sess } = await supabase.auth.getSession();
   if (!sess.session) {
     emptyAll();
     return;
   }
+  const uid = sess.session.user.id;
 
-  const [
-    productRows, movementRows, settingsRows, unitRows, supplierRows, paymentRows, transferRows, customerRows,
-    saleRows, itemRows, payRows, returnRows, expenseRows, closingRows, takeRows, profileRows, auditRows, smsRows,
-    purchasesRes, costsRes,
-  ] = await Promise.all([
+  // First load after opening the app: start from the copy saved on this device, if it is recent.
+  if (restoredFor !== uid) {
+    restoredFor = uid;
+    const snap = await idbGet<Snapshot>(cacheKey(uid));
+    if (snap && snap.v === CACHE_V && snap.uid === uid && Date.now() - snap.fullAt < FULL_EVERY_MS) {
+      cache = { uid, role: snap.role, fullAt: snap.fullAt, tables: fromSnapshot(snap) };
+    }
+  }
+  if (!cache || cache.uid !== uid || Date.now() - cache.fullAt > FULL_EVERY_MS) cache = freshCache(uid);
+  const c = cache;
+
+  const [productRows, settingsRows, supplierRows, takeRows, profileRows, costs, changedPurchases, ...changedTables] = await Promise.all([
     all('products_view', 'id,name,detail,type,code,barcode,sell_price,min_stock,image_url,store_qty,shop_qty,archived'),
-    all('stock_movements', 'id,product_id,from_location,to_location,qty,type,ref_type,ref_id,user_name,note,created_at'),
     all('settings', '*'),
-    all('inventory_units', 'id,imei,product_id,status'),
     all('suppliers', 'id,name,phone,notes'),
-    optional(() => all('supplier_payments', 'id,supplier_id,purchase_id,amount,method,user_name,paid_at')),
-    all('transfers', 'id,user_name,note,items,created_at'),
-    all('customers', 'id,name,phone,area,id_number,notes,created_at'),
-    all('sales', 'id,receipt_no,user_name,customer_id,subtotal,discount,total,due_date,status,voided_by,void_reason,voided_at,created_at'),
-    all('sale_items', 'id,sale_id,product_id,name,qty,unit_price,imei,returned_qty'),
-    all('payments', 'id,sale_id,method,amount,kind,user_name,reference,idempotency_key,paid_at'),
-    all('sale_returns', 'id,sale_id,by_user,reason,condition,value,refund_amount,items,created_at'),
-    all('expenses', 'id,category,amount,description,method,spent_on,user_name,idempotency_key'),
-    all('cash_closings', 'id,closing_date,user_name,expected_cash,counted_cash,difference,note'),
     all('stock_takes', 'id,location,status,created_by,approved_by,approved_at,lines,created_at'),
     all('profiles', 'id,phone,full_name,role,is_active,created_at', 'created_at'),
-    optional(() => all('audit_logs', 'id,user_name,action,subject_id,detail,created_at')),
-    optional(() => all('sms_logs', 'id,to_phone,body,type,status,dedupe_key,created_at')),
-    supabase.rpc('rpc_purchases'),
-    supabase.rpc('rpc_owner_costs'), // owner only: a seller gets an error here and simply sees no cost data
+    syncCosts(c),
+    syncPurchases(c),
+    ...Object.keys(DELTA).map((t) => syncTable(c, t)),
   ]);
 
-  const productCost = new Map<number, number>();
-  const itemCost = new Map<number, number>();
-  if (!costsRes.error && costsRes.data) {
-    const c = costsRes.data as { products: [number, number][]; saleItems: [number, number][] };
-    for (const [id, cost] of c.products) productCost.set(Number(id), Number(cost));
-    for (const [id, cost] of c.saleItems) itemCost.set(Number(id), Number(cost));
+  // A different role (an owner made a seller, or the reverse) must not keep what the old role could see.
+  const role = String(profileRows.find((p) => p.id === uid)?.role ?? '');
+  if (c.role && c.role !== role) {
+    cache = freshCache(uid);
+    await idbDel(cacheKey(uid));
+    return loadAll();
   }
-  if (purchasesRes.error) throw new Error(`purchases: ${purchasesRes.error.message}`);
+  c.role = role;
+
+  // Deleting a product removes its stock history and IMEIs: drop them from the copy too.
+  const liveIds = new Set(productRows.map((p) => Number(p.id)));
+  pruneByProduct(c.tables.stock_movements, liveIds);
+  pruneByProduct(c.tables.inventory_units, liveIds);
+  // A seller only sees expenses from yesterday onwards (database rule); older ones leave the copy.
+  if (role !== 'owner') {
+    const yesterday = todayDar(new Date(Date.now() - 86_400_000));
+    for (const [id, e] of c.tables.expenses.rows) if (String(e.spent_on) < yesterday) c.tables.expenses.rows.delete(id);
+  }
+
+  if (costs.changed || changedPurchases || changedTables.some(Boolean)) {
+    void idbSet(cacheKey(uid), toSnapshot({ v: CACHE_V, uid, role, fullAt: c.fullAt }, c.tables));
+  }
+
+  const rows = (t: string) => sorted(c.tables[t]);
+  const movementRows = rows('stock_movements');
+  const unitRows = rows('inventory_units');
+  const paymentRows = rows('supplier_payments');
+  const transferRows = rows('transfers');
+  const customerRows = rows('customers');
+  const saleRows = rows('sales');
+  const itemRows = rows('sale_items');
+  const payRows = rows('payments');
+  const returnRows = rows('sale_returns');
+  const expenseRows = rows('expenses');
+  const closingRows = rows('cash_closings');
+  const auditRows = rows('audit_logs');
+  const smsRows = rows('sms_logs');
+  const purchaseRows = rows('_purchases');
+  const productCost = costs.productCost;
+  const itemCost = new Map<number, number>([...c.tables._costs.rows.values()].map((r) => [Number(r.id), Number(r.cost)]));
 
   /* ---- customers ---- */
   const customers: Customer[] = customerRows.map((c) => ({
@@ -244,7 +384,7 @@ async function loadAll(): Promise<void> {
   hydrateInventory({
     units: unitRows.map((u) => ({ imei: u.imei, productId: Number(u.product_id), status: u.status })),
     suppliers: supplierRows.map((s) => ({ id: Number(s.id), name: s.name, phone: s.phone ?? '', notes: s.notes ?? undefined })),
-    purchases: ((purchasesRes.data ?? []) as Row[]).map((p) => ({
+    purchases: purchaseRows.map((p) => ({
       id: Number(p.id),
       supplierId: p.supplierId == null ? null : Number(p.supplierId),
       location: p.location,

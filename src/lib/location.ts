@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import type { LocationCode } from '@shared/constants';
+import { invalidate } from '@/mock/sync';
 
 const KEY = 'tb.location';
 /** Screens that exist in both locations keep whichever one the user last chose. */
@@ -17,6 +19,7 @@ function stored(): LocationCode {
 export function useLocationCode() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [chosen, setChosen] = useState<LocationCode>(stored);
 
   const fromPath: LocationCode | null = SHARED_PATHS.includes(pathname)
@@ -25,6 +28,19 @@ export function useLocationCode() {
       ? 'STORE'
       : 'SHOP';
   const code = fromPath ?? chosen;
+
+  // Store and Shop are two places: moving to the other one reloads its data at once,
+  // so nobody has to refresh the page to see what changed there.
+  const refreshData = useCallback(() => {
+    invalidate();
+    void qc.invalidateQueries();
+  }, [qc]);
+  const lastCode = useRef(code);
+  useEffect(() => {
+    if (lastCode.current === code) return;
+    lastCode.current = code;
+    refreshData();
+  }, [code, refreshData]);
 
   useEffect(() => {
     if (fromPath && fromPath !== chosen) setChosen(fromPath);
