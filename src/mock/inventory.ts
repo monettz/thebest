@@ -575,6 +575,16 @@ export async function createOrAddStock(
   const existing = findExistingProduct(data, internalProducts());
   if (!existing) return { added: false, productId: await createProduct(user, input, location) };
   if (existing.archived) throw new Error(`"${existing.name}" imefichwa. Irudishe kwenye orodha kwanza (Bidhaa → Zilizofichwa).`);
+  // One product has one selling price. The same name at another price is another kind of item (e.g. a
+  // leather cover): adding it here would silently re-price every unit already in stock.
+  if (data.sellPrice > 0 && existing.sellPrice > 0 && data.sellPrice !== existing.sellPrice) {
+    const label = existing.detail ? `${existing.name} (${existing.detail})` : existing.name;
+    throw new Error(
+      `"${label}" ipo tayari kwa bei ya kuuza TSh ${existing.sellPrice.toLocaleString('en-US')}. ` +
+        `Kama hizi za TSh ${data.sellPrice.toLocaleString('en-US')} ni aina nyingine, andika tofauti yake kwenye "Model / Maelezo" (mfano: Leather) ili ziwe bidhaa yake. ` +
+        `Kama ni zile zile, weka bei ile ile ya kuuza.`,
+    );
+  }
   const qty = Number(data.initialShopQty);
   const imeis = data.imeis ?? [];
   if (location === 'SHOP') {

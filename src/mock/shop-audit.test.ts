@@ -207,6 +207,17 @@ describe('stock rules in the shop', () => {
     await expect(adjustStock(owner, { productId: phone.id, location: 'SHOP', newQty: 1, reason: 'hesabu' })).rejects.toThrow(/IMEI/);
   });
 
+  it('the same name at another selling price is not merged: it must become its own product', async () => {
+    await createOrAddStock(owner, { name: 'Samsung cover S24 Ultra X', type: 'accessory', detail: '', costPrice: 4000, sellPrice: 10000, minStock: 1, initialShopQty: 12 }, 'SHOP');
+    await expect(
+      createOrAddStock(owner, { name: 'Samsung cover S24 Ultra X', type: 'accessory', detail: '', costPrice: 7500, sellPrice: 15000, minStock: 1, initialShopQty: 2 }, 'SHOP'),
+    ).rejects.toThrow(/Model \/ Maelezo/);
+    const leather = await createOrAddStock(owner, { name: 'Samsung cover S24 Ultra X', type: 'accessory', detail: 'Leather', costPrice: 7500, sellPrice: 15000, minStock: 1, initialShopQty: 2 }, 'SHOP');
+    expect(leather.added).toBe(false);
+    const rows = (await listProducts('owner')).filter((x) => x.name === 'Samsung cover S24 Ultra X');
+    expect(rows.map((r) => [r.detail, r.sellPrice, r.shopQty]).sort()).toEqual([['', 10000, 12], ['Leather', 15000, 2]]);
+  });
+
   it('phone transfers move the exact IMEI between locations', async () => {
     const store = await listStoreImeis();
     const imei = store[1]?.[0];
