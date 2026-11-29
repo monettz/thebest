@@ -31,7 +31,7 @@ import {
   type CustomerInput,
   type SaleStatus,
 } from '@shared/sales';
-import { currentSettings, deductShopStock, internalProducts } from './api';
+import { currentSettings, deductShopStock, internalProducts, shopProductIds } from './api';
 import { logAudit } from './audit';
 import { hasSentSms, isSmsConfigured, sendSms } from './sms';
 import { imeisIn, setUnitStatus } from './inventory';
@@ -332,8 +332,9 @@ export interface PosProduct {
 
 export async function listPosProducts(): Promise<PosProduct[]> {
   await ensureFresh();
+  const inShop = shopProductIds();
   return delay(
-    internalProducts().filter((p) => !p.archived).map((p) => ({
+    internalProducts().filter((p) => !p.archived && inShop.has(p.id)).map((p) => ({
       id: p.id,
       name: p.name,
       detail: p.detail,

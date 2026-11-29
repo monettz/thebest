@@ -254,7 +254,7 @@ export default function Dashboard() {
 
   const top = data.topProducts.filter((t) => !needle || t.name.toLowerCase().includes(needle));
   const lowStock = (products ?? [])
-    .filter((x) => x.shopStatus !== 'IPO' && (!needle || x.name.toLowerCase().includes(needle)))
+    .filter((x) => x.inShop && x.shopStatus !== 'IPO' && (!needle || x.name.toLowerCase().includes(needle)))
     .sort((a, b) => a.shopQty - a.minStock - (b.shopQty - b.minStock));
   const sales = (recent ?? []).filter((s) => !needle || s.receiptNo.toLowerCase().includes(needle) || s.customerName.toLowerCase().includes(needle));
 

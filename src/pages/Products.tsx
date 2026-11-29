@@ -178,7 +178,10 @@ export default function Products() {
 
   // Search by name, model/detail, SKU/code, barcode, or IMEI
   const needle = q.trim().toLowerCase();
+  // The Shop lists only goods that were moved or added there; the Store keeps the full catalogue.
+  const here = (p: ProductRow) => storeView || p.inShop;
   const rows = products.filter((p) => {
+    if (!here(p)) return false;
     const st = locStatus(p);
     const matchesFilter =
       filter === 'all' ||
@@ -199,7 +202,7 @@ export default function Products() {
   });
 
   // Summary card metrics calculated from actual database records without duplicate counting
-  const live = allProducts.filter((p) => !p.archived);
+  const live = allProducts.filter((p) => !p.archived && here(p));
   const storeValue = live.reduce((s, p) => s + p.storeQty * (p.costPrice ?? 0), 0);
   const shopValue = live.reduce((s, p) => s + p.shopQty * (p.costPrice ?? 0), 0);
   const lowCount = live.filter((p) => locStatus(p) === 'CHINI').length;

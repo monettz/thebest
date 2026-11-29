@@ -133,6 +133,25 @@ describe('stock rules in the shop', () => {
     expect(after.shopQty).toBe(p.shopQty + 2);
   });
 
+  it('the Shop lists only goods moved or added there, and keeps them once sold out', async () => {
+    await createProduct(owner, { name: 'Samsung cover A15', type: 'accessory', detail: 'Store only', costPrice: 2000, sellPrice: 5000, minStock: 1, initialShopQty: 3 }, 'STORE');
+    const inStore = (await listProducts('owner')).find((x) => x.name === 'Samsung cover A15')!;
+    expect(inStore.storeQty).toBe(3);
+    expect(inStore.inShop).toBe(false);
+    expect((await listPosProducts()).some((x) => x.id === inStore.id)).toBe(false);
+    const alerts = await listNotifications(owner);
+    expect(alerts.some((n) => n.id.startsWith(`stock:SHOP:${inStore.id}:`))).toBe(false);
+
+    await createTransfer(owner, { lines: [{ productId: inStore.id, name: inStore.name, type: 'accessory', qty: 1, imeis: [] }] });
+    expect((await listProducts('owner')).find((x) => x.id === inStore.id)!.inShop).toBe(true);
+    expect((await listPosProducts()).some((x) => x.id === inStore.id)).toBe(true);
+
+    await completeSale(owner, { lines: [{ productId: inStore.id, name: inStore.name, type: 'accessory', unitPrice: 5000, qty: 1 }], discount: 0, payments: [{ method: 'CASH', amount: 5000 }], customer: null });
+    const soldOut = (await listProducts('owner')).find((x) => x.id === inStore.id)!;
+    expect(soldOut.shopQty).toBe(0);
+    expect(soldOut.inShop).toBe(true); // still listed in the Shop, as out of stock
+  });
+
   it('phone transfers move the exact IMEI between locations', async () => {
     const store = await listStoreImeis();
     const imei = store[1]?.[0];
