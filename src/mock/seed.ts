@@ -80,6 +80,6 @@ export const DEFAULT_SETTINGS = {
   ownerPhone: '',
   defaultMinStock: 5,
   printerWidth: '80' as '80' | '58',
-  maxDiscountPct: 5,
+  maxDiscountPct: 75,
 };
 export type Settings = typeof DEFAULT_SETTINGS;

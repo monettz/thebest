@@ -15,8 +15,9 @@ import { todayDar } from '@/lib/dar';
 import { listProducts } from './api';
 import { listStockEvents } from './inventory';
 import { getDebtOverview } from './sales';
+import { listAudit } from './audit';
 
-export type NotificationKind = 'OUT_OF_STOCK' | 'LOW_STOCK' | 'RECEIVED' | 'TRANSFERRED' | 'DEBT_OVERDUE';
+export type NotificationKind = 'OUT_OF_STOCK' | 'LOW_STOCK' | 'RECEIVED' | 'TRANSFERRED' | 'DEBT_OVERDUE' | 'SALE_DELETED';
 
 export interface AppNotification {
   id: string; // stable: the same situation always gets the same id
@@ -108,7 +109,17 @@ export async function listNotifications(user: { id: number; role: Role }): Promi
     );
   }
 
-  const rank: Record<NotificationKind, number> = { OUT_OF_STOCK: 0, DEBT_OVERDUE: 1, LOW_STOCK: 2, RECEIVED: 3, TRANSFERRED: 3 };
+  // Deleted sales (owner): the sale left the reports, so its money no longer counts, but the owner is told
+  // what was deleted, by whom and why. Kept for 30 days; the full record stays in the audit log.
+  if (user.role === 'owner') {
+    const since30 = addDays(todayDar(), -30);
+    for (const e of await listAudit('owner')) {
+      if (e.action !== 'SALE_DELETE' || todayDar(new Date(e.at)) < since30) continue;
+      out.push({ id: `sale-del:${e.id}`, kind: 'SALE_DELETED', title: 'Mauzo yamefutwa', detail: `${e.detail} · ${e.userName}`, at: e.at, to: '/audit' });
+    }
+  }
+
+  const rank: Record<NotificationKind, number> = { OUT_OF_STOCK: 0, DEBT_OVERDUE: 1, SALE_DELETED: 2, LOW_STOCK: 2, RECEIVED: 3, TRANSFERRED: 3 };
   return out
     .map((n) => ({ ...n, read: read.has(n.id) }))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || (b.at ?? '').localeCompare(a.at ?? ''));

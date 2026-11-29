@@ -20,7 +20,7 @@ import {
   type DueTag,
 } from '@shared/debts';
 import { customerStatus, findDuplicates, inReport, type CustomerStatus, type DuplicateHit } from '@shared/customers';
-import { planReturn, planVoid, type ReturnItem, type SaleSnapshot } from '@shared/returns';
+import { planReturn, planDelete, planVoid, type ReturnItem, type SaleSnapshot } from '@shared/returns';
 import type { Range, SaleFact } from '@shared/money';
 import { purchaseSms } from '@shared/sms';
 import { customerSchema, normalizePhone } from '@shared/schemas';
@@ -1325,6 +1325,31 @@ function refundPayment(s: SaleRecord, amount: number, method: PaymentMethod, by:
   if (amount <= 0) return s.payments;
   const id = Math.max(0, ...s.payments.map((p) => p.id)) + 1;
   return [...s.payments, { id, method, amount: -amount, paidAt: new Date().toISOString(), kind: 'REFUND', userName: by }];
+}
+
+/** Deletes a sale for good: stock back to the Shop, the sale gone from reports and debts, one audit line kept. */
+export async function deleteSale(user: { name: string; role: Role }, req: { saleId: number; reason: string }): Promise<{ refund: number }> {
+  await ensureFresh();
+  const s = sales.find((x) => x.id === req.saleId);
+  if (!s) throw new Error('Mauzo hayajapatikana');
+  const plan = planDelete(snapshotOf(s), user.role, req.reason);
+  if (!plan.ok) {
+    await delay(null);
+    throw new Error(plan.errors.join('\n'));
+  }
+  if (isRemote()) {
+    return write(async () => {
+      await rpc('rpc_delete_sale', { payload: { saleId: s.id, reason: req.reason.trim() } });
+      return { refund: plan.refund };
+    });
+  }
+  restockLines(s, plan.restock, 'RESTOCK');
+  sales = sales.filter((x) => x.id !== s.id);
+  save('tb4.sales', sales);
+  const items = s.lines.map((l) => `${l.name} x${l.qty}`).join(', ');
+  logAudit(user.name, 'SALE_DELETE', s.id, `${s.receiptNo} (TSh ${s.total}: ${items}): ${req.reason.trim()}`);
+  await delay(null);
+  return { refund: plan.refund };
 }
 
 export async function voidSale(

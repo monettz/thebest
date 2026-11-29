@@ -5,6 +5,7 @@ import { check, ensureFresh, isRemote, queueWrite } from './sync';
 
 export type AuditAction =
   | 'SALE_VOID'
+  | 'SALE_DELETE'
   | 'SALE_RETURN'
   | 'SALE_BACKDATED'
   | 'DISCOUNT_OVER_LIMIT'
@@ -21,6 +22,7 @@ export type AuditAction =
 
 export const AUDIT_LABEL: Record<AuditAction, string> = {
   SALE_VOID: 'Kufuta mauzo',
+  SALE_DELETE: 'Mauzo yamefutwa kabisa',
   SALE_RETURN: 'Kurudisha bidhaa',
   SALE_BACKDATED: 'Mauzo ya tarehe iliyopita',
   DISCOUNT_OVER_LIMIT: 'Punguzo kubwa',
@@ -48,6 +50,7 @@ export interface AuditEntry {
 /** Actions the database functions already write to audit_logs themselves (never log them twice). */
 const LOGGED_BY_DATABASE = new Set<AuditAction>([
   'SALE_VOID',
+  'SALE_DELETE',
   'SALE_RETURN',
   'SALE_BACKDATED',
   'DISCOUNT_OVER_LIMIT',

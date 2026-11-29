@@ -188,6 +188,21 @@ async function syncPurchases(c: Cache): Promise<boolean> {
   return t.ver > before;
 }
 
+/**
+ * Rows deleted on the server (a deleted sale, a deleted product's history) leave a mark in sync_deletes
+ * (migration 013). Returns the marks since the last load; the caller removes those rows from the copy.
+ */
+async function syncDeletes(c: Cache): Promise<{ tbl: string; id: number }[]> {
+  const t = (c.tables._deletes ??= emptyTable());
+  try {
+    const rows = await since('sync_deletes', 'id,tbl,row_id', startAfter(t));
+    for (const r of rows) if (Number(r.sync_ver) > t.ver) t.ver = Number(r.sync_ver);
+    return rows.map((r) => ({ tbl: String(r.tbl), id: Number(r.row_id) }));
+  } catch {
+    return []; // database without migration 013: nothing is ever deleted that way
+  }
+}
+
 async function loadAll(): Promise<void> {
   const { data: sess } = await supabase.auth.getSession();
   if (!sess.session) {
@@ -207,7 +222,8 @@ async function loadAll(): Promise<void> {
   if (!cache || cache.uid !== uid || Date.now() - cache.fullAt > FULL_EVERY_MS) cache = freshCache(uid);
   const c = cache;
 
-  const [productRows, settingsRows, supplierRows, takeRows, profileRows, costs, changedPurchases, ...changedTables] = await Promise.all([
+  const [deleted, productRows, settingsRows, supplierRows, takeRows, profileRows, costs, changedPurchases, ...changedTables] = await Promise.all([
+    syncDeletes(c),
     all('products_view', 'id,name,detail,type,code,barcode,sell_price,min_stock,image_url,store_qty,shop_qty,archived'),
     all('settings', '*'),
     all('suppliers', 'id,name,phone,notes'),
@@ -227,6 +243,12 @@ async function loadAll(): Promise<void> {
   }
   c.role = role;
 
+  // Rows deleted on the server leave the copy too.
+  for (const d of deleted) {
+    const key = d.tbl === 'purchases' ? '_purchases' : d.tbl;
+    c.tables[key]?.rows.delete(d.id);
+    if (d.tbl === 'sale_items') c.tables._costs?.rows.delete(d.id);
+  }
   // Deleting a product removes its stock history and IMEIs: drop them from the copy too.
   const liveIds = new Set(productRows.map((p) => Number(p.id)));
   pruneByProduct(c.tables.stock_movements, liveIds);
@@ -237,7 +259,7 @@ async function loadAll(): Promise<void> {
     for (const [id, e] of c.tables.expenses.rows) if (String(e.spent_on) < yesterday) c.tables.expenses.rows.delete(id);
   }
 
-  if (costs.changed || changedPurchases || changedTables.some(Boolean)) {
+  if (deleted.length || costs.changed || changedPurchases || changedTables.some(Boolean)) {
     void idbSet(cacheKey(uid), toSnapshot({ v: CACHE_V, uid, role, fullAt: c.fullAt }, c.tables));
   }
 

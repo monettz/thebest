@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
 import { listNotifications, markRead, type AppNotification, type NotificationKind } from '@/mock/notifications';
-import { BellIcon, BoxIcon, CoinsIcon, RefreshIcon } from '@/components/ui/icons';
+import { BellIcon, BoxIcon, CoinsIcon, RefreshIcon, TrashIcon } from '@/components/ui/icons';
 import { ListRowsSkeleton, cx } from '@/components/ui';
 import { tr } from '@/i18n';
 
@@ -15,6 +15,7 @@ const ICON: Record<NotificationKind, { Icon: typeof BellIcon; tone: string }> = 
   DEBT_OVERDUE: { Icon: CoinsIcon, tone: 'bg-bad-bg text-bad-fg' },
   RECEIVED: { Icon: BoxIcon, tone: 'bg-ok-bg text-ok-fg' },
   TRANSFERRED: { Icon: RefreshIcon, tone: 'bg-primary-tint text-primary-link' },
+  SALE_DELETED: { Icon: TrashIcon, tone: 'bg-bad-bg text-bad-fg' },
 };
 
 /** Bell with an unread count and a panel of real alerts. Works the same on the header and the dashboard. */

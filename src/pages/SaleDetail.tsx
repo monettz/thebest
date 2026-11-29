@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PAYMENT_LABEL, PAYMENT_METHODS, type PaymentMethod } from '@shared/constants';
-import { planReturn, planVoid, type ReturnItem, type SaleSnapshot } from '@shared/returns';
+import { planDelete, planReturn, type ReturnItem, type SaleSnapshot } from '@shared/returns';
 import { useAuth } from '@/lib/auth';
 import { displayPhone, formatDate, formatTZS } from '@/lib/format';
-import { getSaleDetail, returnItems, voidSale } from '@/mock/sales';
+import { deleteSale, getSaleDetail, returnItems } from '@/mock/sales';
+import { useSuccess } from '@/components/SuccessDialog';
 import { Badge, Button, Card, PageHeader, Spinner, cx } from '@/components/ui';
 import { SaleStatusBadge } from './Sales';
 import { tr } from '@/i18n';
@@ -16,6 +17,8 @@ export default function SaleDetail() {
   const { saleId } = useParams();
   const { user, isOwner } = useAuth();
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const showSuccess = useSuccess();
   const { data: sale } = useQuery({ queryKey: ['sale', saleId], queryFn: () => getSaleDetail(Number(saleId)) });
   const [panel, setPanel] = useState<Panel>('none');
   const [qty, setQty] = useState<Record<number, number>>({});
@@ -49,7 +52,7 @@ export default function SaleDetail() {
 
   const items: ReturnItem[] = Object.entries(qty).map(([lineIndex, q]) => ({ lineIndex: Number(lineIndex), qty: q }));
   const retPlan = snapshot && planReturn(snapshot, items, reason);
-  const voidPlan = snapshot && user ? planVoid(snapshot, user.role, reason) : null;
+  const voidPlan = snapshot && user ? planDelete(snapshot, user.role, reason) : null;
 
   const doReturn = useMutation({
     mutationFn: () => returnItems(user!, { saleId: sale!.id, items, reason, condition, refundMethod: method }),
@@ -60,11 +63,19 @@ export default function SaleDetail() {
     },
   });
   const doVoid = useMutation({
-    mutationFn: () => voidSale(user!, { saleId: sale!.id, reason, refundMethod: method }),
-    onSuccess: () => {
+    mutationFn: () => deleteSale(user!, { saleId: sale!.id, reason }),
+    onSuccess: ({ refund }) => {
       refresh();
-      reset();
-      setDone('Mauzo yamefutwa. Stock imerudishwa na pesa zimerekodiwa kama marejesho.');
+      for (const k of ['shop-dashboard', 'close-day', 'reports']) void qc.invalidateQueries({ queryKey: [k] });
+      const receiptNo = sale!.receiptNo;
+      navigate('/sales', { replace: true });
+      showSuccess({
+        title: tr('Mauzo yamefutwa'),
+        message:
+          refund > 0
+            ? tr('{receipt} imefutwa kabisa na stock imerudi dukani. Mrudishie mteja {amount}.', { receipt: receiptNo, amount: formatTZS(refund) })
+            : tr('{receipt} imefutwa kabisa na stock imerudi dukani.', { receipt: receiptNo }),
+      });
     },
   });
 
@@ -187,7 +198,7 @@ export default function SaleDetail() {
                 {tr('Rudisha bidhaa')}
               </Button>
               {isOwner ? (
-                <Button block variant="outline" className="!text-bad-fg" disabled={isVoid} onClick={() => { setDone(''); setPanel('void'); }}>
+                <Button block variant="outline" className="!text-bad-fg" onClick={() => { setDone(''); setPanel('void'); }}>
                   {tr('Futa mauzo')}
                 </Button>
               ) : (
@@ -201,7 +212,9 @@ export default function SaleDetail() {
                 <p className="text-[13px] text-muted">{tr('Weka idadi ya kurudisha kwenye jedwali upande wa kushoto.')}</p>
               ) : (
                 <p className="rounded-field bg-bad-bg px-3 py-2 text-[13px] text-bad-fg">
-                  Mauzo hayafutwi kabisa: yanabaki kwenye ripoti kama "Imefutwa". Stock inarudi na pesa zilizolipwa zinarejeshwa.
+                  {isVoid
+                    ? tr('Mauzo haya yatafutwa kabisa: hayataonekana tena kwenye ripoti. Stock yake ilisharudi.')
+                    : tr('Mauzo yatafutwa kabisa: hayataonekana tena kwenye ripoti wala madeni. Stock inarudi dukani, na mteja arudishiwe pesa alizolipa.')}
                 </p>
               )}
               <label className="block">
@@ -218,7 +231,7 @@ export default function SaleDetail() {
                   ))}
                 </div>
               )}
-              {refundNow > 0 && (
+              {panel === 'return' && refundNow > 0 && (
                 <div>
                   <p className="label">{tr('Rudisha pesa kwa')}</p>
                   <div className="flex flex-wrap gap-2">
@@ -238,7 +251,7 @@ export default function SaleDetail() {
                     <Row label="Deni litakalobaki" value={formatTZS(retPlan.newBalance)} />
                   </>
                 )}
-                <Row label="Pesa za kurudisha" value={formatTZS(refundNow)} tone={refundNow > 0 ? 'bad' : undefined} />
+                <Row label={panel === 'return' ? 'Pesa za kurudisha' : 'Pesa za kumrudishia mteja'} value={formatTZS(refundNow)} tone={refundNow > 0 ? 'bad' : undefined} />
               </div>
               {(errors.length > 0 || serverError) && (
                 <ul role="alert" className="space-y-1 rounded-field bg-bad-bg px-3.5 py-2.5 text-[12.5px] font-medium text-bad-fg">
@@ -249,10 +262,10 @@ export default function SaleDetail() {
                 <Button variant="outline" onClick={reset}>{tr('Ghairi')}</Button>
                 <Button loading={busy}
                   disabled={errors.length > 0 || busy}
-                  className={panel === 'void' ? '!bg-bad-fg hover:!bg-red-800' : ''}
+                  className={panel === 'void' ? '!bg-red-600 !text-white hover:!bg-red-700' : ''}
                   onClick={() => (panel === 'return' ? doReturn.mutate() : doVoid.mutate())}
                 >
-                  {panel === 'return' ? tr('Thibitisha') : tr('Futa mauzo')}
+                  {panel === 'return' ? tr('Thibitisha') : tr('Futa kabisa')}
                 </Button>
               </div>
             </Card>

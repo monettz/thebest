@@ -795,7 +795,7 @@ export default function Products() {
                       {tr('Ghairi')}
                     </Button>
                     <Button loading={saveImage.isPending}
-                      className="min-h-[40px] bg-bad-fg px-3.5 text-[13px] text-white hover:bg-red-700"
+                      className="min-h-[40px] bg-red-600 px-3.5 text-[13px] text-white hover:bg-red-700"
                       disabled={saveImage.isPending}
                       onClick={() =>
                         saveImage.mutate({ id: imageModalProduct.id, url: null, name: imageModalProduct.name })
@@ -906,7 +906,7 @@ export default function Products() {
                   {tr('Ghairi')}
                 </Button>
                 <Button loading={removeProd.isPending}
-                  className="bg-bad-fg text-white hover:bg-red-700"
+                  className="bg-red-600 text-white hover:bg-red-700"
                   disabled={removeProd.isPending}
                   onClick={() => removeProd.mutate(deletingProduct.id)}
                 >

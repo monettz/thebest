@@ -5,9 +5,10 @@ import { hashSecret, sha256, validateSecret, verifySecret } from '@shared/passwo
 import { createAuthService } from './auth';
 import { createProduct, deleteProduct, listProducts } from './api';
 import { listNotifications, markRead } from './notifications';
+import { listAudit } from './audit';
 import { addExpense, getReport, getShopDashboardLive } from './ledger';
 import { createTransfer, listStoreImeis, listStockEvents, paySupplier, createPurchase } from './inventory';
-import { completeSale, getDebtOverview, listPosProducts, listSales, payDebt, returnItems, salesFacts, todayDar, voidSale } from './sales';
+import { completeSale, deleteSale, getDebtOverview, listPosProducts, listSales, payDebt, returnItems, salesFacts, todayDar, voidSale } from './sales';
 import { authUsers, localUsers, resetUsersForTest } from './users';
 
 const owner = { id: 1, name: 'Mmiliki Mkuu', role: 'owner' as const };
@@ -150,6 +151,27 @@ describe('stock rules in the shop', () => {
     const soldOut = (await listProducts('owner')).find((x) => x.id === inStore.id)!;
     expect(soldOut.shopQty).toBe(0);
     expect(soldOut.inShop).toBe(true); // still listed in the Shop, as out of stock
+  });
+
+  it('the owner deletes a sale for good: stock back, gone from sales and debts, one audit line kept', async () => {
+    const before = (await listProducts('owner')).find((x) => x.id === 6)!;
+    const sale = await completeSale(owner, { lines: [charger(2)], discount: 0, payments: [{ method: 'CASH', amount: 20_000 }], customer: { name: 'Futa Kabisa', phone: '0788 900 901' }, dueDate: '2099-01-01' });
+    const debtBefore = (await getDebtOverview()).totalDebt;
+    const factsBefore = salesFacts().length;
+    await expect(deleteSale(seller, { saleId: sale.saleId, reason: 'kosa la kuingiza' })).rejects.toThrow(/Mmiliki/);
+    await expect(deleteSale(owner, { saleId: sale.saleId, reason: '' })).rejects.toThrow(/sababu/);
+
+    const { refund } = await deleteSale(owner, { saleId: sale.saleId, reason: 'kosa la kuingiza' });
+    expect(refund).toBe(20_000);
+    expect((await listProducts('owner')).find((x) => x.id === 6)!.shopQty).toBe(before.shopQty);
+    expect((await listSales('', 500)).items.some((x) => x.id === sale.saleId)).toBe(false);
+    expect((await getDebtOverview()).totalDebt).toBe(debtBefore - 50_000);
+    expect(salesFacts().length).toBe(factsBefore - 1); // gone from every report
+    const log = await listAudit('owner');
+    expect(log.some((e) => e.action === 'SALE_DELETE' && e.subjectId === sale.saleId && e.detail.includes('kosa la kuingiza'))).toBe(true);
+    const alerts = await listNotifications(owner);
+    expect(alerts.some((n) => n.kind === 'SALE_DELETED' && n.detail.includes('kosa la kuingiza'))).toBe(true);
+    expect((await listNotifications(seller)).some((n) => n.kind === 'SALE_DELETED')).toBe(false);
   });
 
   it('phone transfers move the exact IMEI between locations', async () => {

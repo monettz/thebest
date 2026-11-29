@@ -68,6 +68,26 @@ export function planReturn(sale: SaleSnapshot, items: ReturnItem[], reason: stri
   return { ok: true, value, refund, newBalance: Math.max(0, after - (sale.paidNet - refund)), restock: picked };
 }
 
+export type DeletePlan =
+  | { ok: true; refund: number; restock: ReturnItem[] }
+  | { ok: false; errors: string[] };
+
+/**
+ * Deleting a sale for good (owner only): it leaves reports and debts. Goods still on the sale go back to
+ * the Shop, and the customer gets back what they paid. A sale voided earlier already put its stock back.
+ */
+export function planDelete(sale: SaleSnapshot, role: Role, reason: string): DeletePlan {
+  const errors: string[] = [];
+  if (role !== 'owner') errors.push('Mmiliki tu ndiye anaweza kufuta mauzo');
+  if (reason.trim().length < 3) errors.push('Andika sababu ya kufuta mauzo');
+  if (errors.length) return { ok: false, errors };
+  if (sale.status === 'VOID') return { ok: true, refund: 0, restock: [] };
+  const restock = sale.lines
+    .map((l, lineIndex) => ({ lineIndex, qty: remaining(l) }))
+    .filter((r) => r.qty > 0);
+  return { ok: true, refund: Math.max(0, sale.paidNet), restock };
+}
+
 export type VoidPlan =
   | { ok: true; refund: number; restock: ReturnItem[] }
   | { ok: false; errors: string[] };

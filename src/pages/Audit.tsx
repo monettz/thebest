@@ -8,6 +8,7 @@ import { tr } from '@/i18n';
 type Filter = 'all' | AuditAction;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'Yote' },
+  { value: 'SALE_DELETE', label: 'Yaliyofutwa' },
   { value: 'SALE_VOID', label: 'Kufuta' },
   { value: 'SALE_RETURN', label: 'Marejesho' },
   { value: 'DISCOUNT_OVER_LIMIT', label: 'Punguzo' },
@@ -49,7 +50,7 @@ export default function Audit() {
                       {new Date(e.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </td>
                     <td className="py-3 font-semibold">{e.userName}</td>
-                    <td className="py-3"><Badge tone={e.action === 'SALE_VOID' ? 'bad' : e.action === 'DISCOUNT_OVER_LIMIT' ? 'warn' : 'blue'}>{tr(AUDIT_LABEL[e.action])}</Badge></td>
+                    <td className="py-3"><Badge tone={e.action === 'SALE_VOID' || e.action === 'SALE_DELETE' ? 'bad' : e.action === 'DISCOUNT_OVER_LIMIT' ? 'warn' : 'blue'}>{tr(AUDIT_LABEL[e.action])}</Badge></td>
                     <td className="px-4 py-3 text-body">{e.detail}</td>
                   </tr>
                 ))}
