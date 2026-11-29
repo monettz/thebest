@@ -188,6 +188,8 @@ describe('stock rules in the shop', () => {
 
     const fresh = await createOrAddStock(owner, { name: 'Samsung cover A57', type: 'accessory', detail: '', costPrice: 2000, sellPrice: 5000, minStock: 1, initialShopQty: 4 }, 'SHOP');
     expect(fresh.added).toBe(false);
+    const shopOnly = (await listProducts('owner')).find((x) => x.id === fresh.productId)!;
+    expect([shopOnly.inShop, shopOnly.inStore]).toEqual([true, false]); // added straight to the Shop: not a Store item
   });
 
   it('phone transfers move the exact IMEI between locations', async () => {
@@ -299,7 +301,7 @@ describe('Store: receiving, creating, transferring and notifications', () => {
   it('notifications are derived from real data and the read state persists per user', async () => {
     const list = await listNotifications({ id: 1, role: 'owner' });
     const products = await listProducts('owner');
-    const lowStore = products.filter((p) => p.storeStatus !== 'IPO').length;
+    const lowStore = products.filter((p) => p.inStore && p.storeStatus !== 'IPO').length; // goods added straight to the Shop raise no Store alert
     expect(list.filter((n) => n.id.startsWith('stock:STORE:')).length).toBe(lowStore);
     expect(list.some((n) => n.kind === 'TRANSFERRED' || n.kind === 'RECEIVED')).toBe(true);
     expect(list.every((n) => !n.read)).toBe(true);

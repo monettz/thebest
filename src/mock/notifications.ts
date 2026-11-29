@@ -71,6 +71,7 @@ export async function listNotifications(user: { id: number; role: Role }): Promi
       const status = loc === 'STORE' ? p.storeStatus : p.shopStatus;
       if (status === 'IPO') continue;
       if (loc === 'SHOP' && !p.inShop) continue;
+      if (loc === 'STORE' && !p.inStore) continue;
       const qty = loc === 'STORE' ? p.storeQty : p.shopQty;
       const where = loc === 'STORE' ? 'Store' : 'Dukani';
       out.push({

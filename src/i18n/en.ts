@@ -1199,4 +1199,9 @@ export const EN: Record<string, string> = {
   'Stock imeongezwa': 'Stock added',
   '"{name}" ilikuwepo: vipande {qty} vimeongezwa {place} tu.': '"{name}" already existed: {qty} units were added ({place} only).',
   '"{1}" imefichwa. Irudishe kwenye orodha kwanza (Bidhaa → Zilizofichwa).': '"{1}" is hidden. Bring it back to the list first (Products → Hidden).',
+  'kwenye orodha ya store': 'in the store catalog',
+  'Vipande store': 'Units in store',
+  'Vipande dukani': 'Units in shop',
+  'Bidhaa za Store, bei zake na idadi iliyopo Store.': 'Store products, their prices and the quantity in the Store.',
+  'Bidhaa za dukani, bei zake na idadi iliyopo dukani.': 'Shop products, their prices and the quantity in the Shop.',
 };

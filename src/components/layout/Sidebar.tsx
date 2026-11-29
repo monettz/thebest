@@ -112,7 +112,7 @@ export function NavSections({
 export function useNavCounts(role: Role | undefined) {
   const { data: debts = 0 } = useQuery({ queryKey: ['debts'], queryFn: getDebtOverview, select: (d) => d.debtorCount, enabled: !!role });
   const { data: products } = useQuery({ queryKey: ['products', role], queryFn: () => listProducts(role!), enabled: !!role });
-  const low = products?.filter((p) => p.storeStatus !== 'IPO').length ?? 0;
+  const low = products?.filter((p) => p.inStore && p.storeStatus !== 'IPO').length ?? 0;
   return (it: NavItem) => (it.badge === 'debts' ? debts : it.badge === 'lowStock' ? low : 0);
 }
 

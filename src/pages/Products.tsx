@@ -177,8 +177,9 @@ export default function Products() {
 
   // Search by name, model/detail, SKU/code, barcode, or IMEI
   const needle = q.trim().toLowerCase();
-  // The Shop lists only goods that were moved or added there; the Store keeps the full catalogue.
-  const here = (p: ProductRow) => storeView || p.inShop;
+  // Shop and Store are two places: each lists and counts only its own goods (control).
+  const here = (p: ProductRow) => (storeView ? p.inStore : p.inShop);
+  const qtyHere = (p: ProductRow) => (storeView ? p.storeQty : p.shopQty);
   const rows = products.filter((p) => {
     if (!here(p)) return false;
     const st = locStatus(p);
@@ -200,8 +201,8 @@ export default function Products() {
 
   // Summary card metrics calculated from actual database records without duplicate counting
   const live = allProducts.filter((p) => !p.archived && here(p));
-  const storeValue = live.reduce((s, p) => s + p.storeQty * (p.costPrice ?? 0), 0);
-  const shopValue = live.reduce((s, p) => s + p.shopQty * (p.costPrice ?? 0), 0);
+  const unitsHere = live.reduce((s, p) => s + qtyHere(p), 0);
+  const valueHere = live.reduce((s, p) => s + qtyHere(p) * (p.costPrice ?? 0), 0);
   const lowCount = live.filter((p) => locStatus(p) === 'CHINI').length;
   const outCount = live.filter((p) => locStatus(p) === 'IMEISHA').length;
 
@@ -230,7 +231,7 @@ export default function Products() {
       <div className="min-w-0">
         <PageHeader
           title={storeView ? tr('Bidhaa za store') : tr('Bidhaa na stock')}
-          subtitle="Bidhaa zote, bei zake, na idadi iliyopo store na dukani."
+          subtitle={storeView ? 'Bidhaa za Store, bei zake na idadi iliyopo Store.' : 'Bidhaa za dukani, bei zake na idadi iliyopo dukani.'}
           actions={
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               {storeView && (
@@ -262,51 +263,39 @@ export default function Products() {
             <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
               {String(live.length)}
             </p>
-            <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('kwenye orodha ya duka')}</p>
+            <p className="mt-1.5 text-[12px] leading-snug text-muted">{storeView ? tr('kwenye orodha ya store') : tr('kwenye orodha ya duka')}</p>
+          </div>
+
+          <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
+              {storeView ? tr('Vipande store') : tr('Vipande dukani')}
+            </p>
+            <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
+              {formatNumber(unitsHere)}
+            </p>
+            <p className="mt-1.5 text-[12px] leading-snug text-muted">{storeView ? tr('jumla ya vifaa store') : tr('jumla ya vifaa dukani')}</p>
           </div>
 
           {isOwner ? (
-            <>
-              <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
-                  {tr('Thamani store')}
-                </p>
-                <p className="mt-1.5 text-[20px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
-                  {formatTZSCompact(storeValue)}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('kwa bei ya kununua')}</p>
-              </div>
-              <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
-                  {tr('Thamani dukani')}
-                </p>
-                <p className="mt-1.5 text-[20px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
-                  {formatTZSCompact(shopValue)}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('kwa bei ya kununua')}</p>
-              </div>
-            </>
+            <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
+                {storeView ? tr('Thamani store') : tr('Thamani dukani')}
+              </p>
+              <p className="mt-1.5 text-[20px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
+                {formatTZSCompact(valueHere)}
+              </p>
+              <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('kwa bei ya kununua')}</p>
+            </div>
           ) : (
-            <>
-              <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
-                  {tr('Store')}
-                </p>
-                <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
-                  {formatNumber(live.reduce((s, p) => s + p.storeQty, 0))}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('jumla ya vifaa store')}</p>
-              </div>
-              <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
-                  {tr('Dukani')}
-                </p>
-                <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight tabular-nums text-ink sm:text-[24px]">
-                  {formatNumber(live.reduce((s, p) => s + p.shopQty, 0))}
-                </p>
-                <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('jumla ya vifaa dukani')}</p>
-              </div>
-            </>
+            <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-[12px]">
+                {tr('Imeisha')}
+              </p>
+              <p className="mt-1.5 text-[21px] font-extrabold leading-tight tracking-tight tabular-nums text-bad-fg sm:text-[24px]">
+                {String(outCount)}
+              </p>
+              <p className="mt-1.5 text-[12px] leading-snug text-muted">{tr('zinazohitaji kuagizwa')}</p>
+            </div>
           )}
 
           <div className="flex min-h-[96px] flex-col justify-between rounded-[14px] border border-line bg-surface p-3.5 shadow-2xs sm:p-4">
@@ -370,8 +359,7 @@ export default function Products() {
                 <th className="px-4 py-3">{tr('Bidhaa')}</th>
                 <th className="px-3 py-3 text-right">{tr('Bei ya kununua')}</th>
                 <th className="px-3 py-3 text-right">{tr('Bei ya kuuza')}</th>
-                <th className="px-3 py-3 text-right">{tr('Store')}</th>
-                <th className="px-3 py-3 text-right">{tr('Dukani')}</th>
+                <th className="px-3 py-3 text-right">{storeView ? tr('Store') : tr('Dukani')}</th>
                 <th className="px-3 py-3 text-right">{tr('Hali')}</th>
                 <th className="px-4 py-3 text-right">{tr('Hatua')}</th>
               </tr>
@@ -460,22 +448,7 @@ export default function Products() {
                     <td className="px-3 py-3 text-right font-bold tabular-nums text-ink">
                       {priceText(p.sellPrice)}
                     </td>
-                    <td
-                      className={cx(
-                        'px-3 py-3 text-right tabular-nums',
-                        storeView ? 'font-bold text-ink' : 'text-muted',
-                      )}
-                    >
-                      {formatNumber(p.storeQty)}
-                    </td>
-                    <td
-                      className={cx(
-                        'px-3 py-3 text-right tabular-nums',
-                        !storeView ? 'font-bold text-ink' : 'text-muted',
-                      )}
-                    >
-                      {formatNumber(p.shopQty)}
-                    </td>
+                    <td className="px-3 py-3 text-right font-bold tabular-nums text-ink">{formatNumber(qtyHere(p))}</td>
                     <td className="px-3 py-3 text-right">
                       <StockBadge status={status} />
                     </td>
@@ -520,7 +493,7 @@ export default function Products() {
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-muted">
+                  <td colSpan={6} className="p-8 text-center text-muted">
                     {tr('Hakuna bidhaa iliyopatikana.')}
                   </td>
                 </tr>
@@ -615,33 +588,9 @@ export default function Products() {
                     </div>
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
-                    <div
-                      className={cx(
-                        'flex items-center justify-between rounded-[8px] border px-2.5 py-1.5',
-                        storeView
-                          ? 'border-bar-2 bg-primary-tint/70'
-                          : 'border-line bg-surface',
-                      )}
-                    >
-                      <span className="text-[12.5px] font-medium text-muted">{tr('Store')}</span>
-                      <span className="text-[14px] font-bold tabular-nums text-ink">
-                        {formatNumber(p.storeQty)}
-                      </span>
-                    </div>
-                    <div
-                      className={cx(
-                        'flex items-center justify-between rounded-[8px] border px-2.5 py-1.5',
-                        !storeView
-                          ? 'border-bar-2 bg-primary-tint/70'
-                          : 'border-line bg-surface',
-                      )}
-                    >
-                      <span className="text-[12.5px] font-medium text-muted">{tr('Dukani')}</span>
-                      <span className="text-[14px] font-bold tabular-nums text-ink">
-                        {formatNumber(p.shopQty)}
-                      </span>
-                    </div>
+                  <div className="mt-2.5 flex items-center justify-between rounded-[8px] border border-bar-2 bg-primary-tint/70 px-2.5 py-1.5">
+                    <span className="text-[12.5px] font-medium text-muted">{storeView ? tr('Store') : tr('Dukani')}</span>
+                    <span className="text-[14px] font-bold tabular-nums text-ink">{formatNumber(qtyHere(p))}</span>
                   </div>
                 </div>
 
@@ -857,6 +806,7 @@ export default function Products() {
         <ProductDetailsModal
           product={detailProduct}
           isOwner={isOwner}
+          storeView={storeView}
           onClose={() => setDetailProduct(null)}
         />
       )}
@@ -921,10 +871,13 @@ export default function Products() {
 function ProductDetailsModal({
   product: p,
   isOwner,
+  storeView,
   onClose,
 }: {
   product: ProductRow;
   isOwner: boolean;
+  /** Which place's quantity to show: each place sees only its own stock. */
+  storeView: boolean;
   onClose: () => void;
 }) {
   return createPortal(
@@ -970,27 +923,17 @@ function ProductDetailsModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 rounded-[12px] border border-line bg-app p-3 text-[13px]">
+          <div className="grid grid-cols-2 gap-2.5 rounded-[12px] border border-line bg-app p-3 text-[13px]">
             <div>
-              <span className="block text-[12px] text-muted">{tr('Store')}</span>
-              <span className="text-[17px] font-bold tabular-nums text-ink">{formatNumber(p.storeQty)}</span>
+              <span className="block text-[12px] text-muted">{storeView ? tr('Store') : tr('Dukani')}</span>
+              <span className="text-[17px] font-bold tabular-nums text-ink">{formatNumber(storeView ? p.storeQty : p.shopQty)}</span>
               <div className="mt-1">
-                <StockBadge status={p.storeStatus} />
+                <StockBadge status={storeView ? p.storeStatus : p.shopStatus} />
               </div>
             </div>
             <div>
-              <span className="block text-[12px] text-muted">{tr('Dukani')}</span>
-              <span className="text-[17px] font-bold tabular-nums text-ink">{formatNumber(p.shopQty)}</span>
-              <div className="mt-1">
-                <StockBadge status={p.shopStatus} />
-              </div>
-            </div>
-            <div>
-              <span className="block text-[12px] text-muted">{tr('Jumla ya stock')}</span>
-              <span className="text-[17px] font-bold tabular-nums text-ink">{formatNumber(p.storeQty + p.shopQty)}</span>
-              <p className="mt-1 text-[11.5px] text-muted">
-                {tr('Kiwango cha chini')}: {p.minStock}
-              </p>
+              <span className="block text-[12px] text-muted">{tr('Kiwango cha chini')}</span>
+              <span className="text-[17px] font-bold tabular-nums text-ink">{p.minStock}</span>
             </div>
           </div>
 

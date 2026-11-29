@@ -72,6 +72,8 @@ export interface ProductRow {
   shopImeis: string[];
   /** Belongs to the Shop: has stock there now, or has ever moved in or out of it. Store-only goods stay out of Shop lists. */
   inShop: boolean;
+  /** Belongs to the Store, the same way. Goods added straight to the Shop stay out of Store lists. */
+  inStore: boolean;
 }
 
 /** Replaces the catalog with what the database holds (called by ./hydrate). */
@@ -88,15 +90,21 @@ export function hydrateCatalog(nextProducts: any[], nextMovements: Movement[], n
  * still belongs to it, so it keeps showing as out of stock.
  */
 export function shopProductIds(): Set<number> {
+  return placeProductIds('SHOP');
+}
+
+/** Products that belong to a place: stock there now, or any movement in or out of it. */
+function placeProductIds(place: Loc): Set<number> {
   const ids = new Set<number>();
-  for (const m of movements) if (m.to === 'SHOP' || m.from === 'SHOP') ids.add(m.productId);
-  for (const p of products) if (p.shopQty > 0) ids.add(p.id);
+  for (const m of movements) if (m.to === place || m.from === place) ids.add(m.productId);
+  for (const p of products) if ((place === 'SHOP' ? p.shopQty : p.storeQty) > 0) ids.add(p.id);
   return ids;
 }
 
 export async function listProducts(role: Role, opts: { includeArchived?: boolean } = {}): Promise<ProductRow[]> {
   await ensureFresh();
   const inShop = shopProductIds();
+  const inStore = placeProductIds('STORE');
   return delay(
     products.filter((p) => opts.includeArchived || !p.archived).map((p) => {
       const row: ProductRow = {
@@ -118,6 +126,7 @@ export async function listProducts(role: Role, opts: { includeArchived?: boolean
         storeImeis: p.type === 'phone' ? imeisIn('IN_STORE', p.id) : [],
         shopImeis: p.type === 'phone' ? imeisIn('IN_SHOP', p.id) : [],
         inShop: inShop.has(p.id),
+        inStore: inStore.has(p.id),
       };
       if (role === 'owner') row.costPrice = p.costPrice;
       return row;

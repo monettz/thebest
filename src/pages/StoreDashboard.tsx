@@ -46,16 +46,17 @@ export default function StoreDashboard() {
   if (!data || !products || !feed || !events) return <Spinner variant="products" />;
 
   const needle = q.trim().toLowerCase();
+  // The Store sees only its own goods and quantities (control): Shop stock is the Shop's business.
   const rows = products.filter(
     (p) =>
+      p.inStore &&
       (filter === 'all' || p.type === filter) &&
       (!needle ||
         matchesWords(needle, p.name, p.detail, p.code) ||
         (p.barcode?.toLowerCase().includes(needle) ?? false) ||
-        p.storeImeis.some((i) => i.includes(needle)) ||
-        p.shopImeis.some((i) => i.includes(needle))),
+        p.storeImeis.some((i) => i.includes(needle))),
   );
-  const low = products.filter((p) => p.storeStatus !== 'IPO').sort((a, b) => a.storeQty - b.storeQty);
+  const low = products.filter((p) => p.inStore && p.storeStatus !== 'IPO').sort((a, b) => a.storeQty - b.storeQty);
 
   return (
     <>
@@ -125,7 +126,6 @@ export default function StoreDashboard() {
               <tr className="bg-app/60 text-left text-[12.5px] text-muted">
                 <th className="px-4 py-2.5 font-medium">{tr('Bidhaa')}</th>
                 <th className="py-2.5 text-right font-medium">{tr('Store')}</th>
-                <th className="py-2.5 text-right font-medium">{tr('Dukani')}</th>
                 <th className="py-2.5 text-right font-medium">{tr('Bei ya kununua')}</th>
                 <th className="px-4 py-2.5 text-right font-medium">{tr('Hali')}</th>
               </tr>
@@ -143,12 +143,11 @@ export default function StoreDashboard() {
                     </div>
                   </td>
                   <td className="text-right font-bold tabular-nums">{formatNumber(p.storeQty)}</td>
-                  <td className="text-right tabular-nums text-body">{formatNumber(p.shopQty)}</td>
                   <td className="text-right tabular-nums text-body">{isOwner ? formatTZS(p.costPrice ?? 0) : HIDDEN}</td>
                   <td className="px-4 text-right"><StockBadge status={p.storeStatus} /></td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-muted">{tr('Hakuna bidhaa iliyopatikana.')}</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-muted">{tr('Hakuna bidhaa iliyopatikana.')}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -161,7 +160,7 @@ export default function StoreDashboard() {
                 <p className="break-words text-[14px] font-bold leading-snug text-ink">{p.name}</p>
                 <p className="text-[12px] text-muted">{spec(p)}</p>
                 <p className="mt-0.5 text-[12.5px] text-muted">
-                  {tr('Store')} <b className="tabular-nums text-ink">{formatNumber(p.storeQty)}</b> · {tr('Dukani')} <b className="tabular-nums text-ink">{formatNumber(p.shopQty)}</b>
+                  {tr('Store')} <b className="tabular-nums text-ink">{formatNumber(p.storeQty)}</b>
                 </p>
               </div>
               <StockBadge status={p.storeStatus} />
