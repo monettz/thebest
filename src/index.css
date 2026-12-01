@@ -13,9 +13,11 @@
 @tailwind utilities;
 
 /* ---------- Colours: light (default) and dark (html.dark). "R G B" so Tailwind can add opacity. ---------- */
+/* "only": the app draws its own light and dark themes, so browsers must not force their own dark mode
+   on top (Opera / Chrome "force dark pages" re-colour some parts and leave others, which looks broken). */
 :root,
 .theme-light {
-  color-scheme: light;
+  color-scheme: only light;
   --c-primary: 37 99 235;
   --c-primary-link: 29 78 216;
   --c-primary-tint: 238 243 255;
@@ -38,7 +40,7 @@
 }
 /* Dark: a deep grey-green canvas (not pure black), raised cards, the same brand blue. */
 .dark {
-  color-scheme: dark;
+  color-scheme: only dark;
   --c-primary: 47 108 235;
   --c-primary-link: 138 180 255;
   --c-primary-tint: 25 39 66;
